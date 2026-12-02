@@ -1,0 +1,18 @@
+{
+  "_info": "Test-Verzeichnis fuer Stufe 2 (Domaene CORP, nur Mock). Die SIDs der Domaene CORP stehen in den Testbaeumen von New-TestTree.ps1.",
+  "principals": [
+    { "sid": "S-1-5-21-1000000001-2000000002-3000000003-1001", "name": "CORP\\max",          "kind": "User",  "primaryGroup": "S-1-5-21-1000000001-2000000002-3000000003-513", "memberOf": [ "S-1-5-21-1000000001-2000000002-3000000003-1101" ] },
+    { "sid": "S-1-5-21-1000000001-2000000002-3000000003-1002", "name": "CORP\\eva",          "kind": "User",  "primaryGroup": "S-1-5-21-1000000001-2000000002-3000000003-513", "memberOf": [ "S-1-5-21-1000000001-2000000002-3000000003-1103" ] },
+    { "sid": "S-1-5-21-1000000001-2000000002-3000000003-513",  "name": "CORP\\Domain Users", "kind": "Group" },
+    { "sid": "S-1-5-21-1000000001-2000000002-3000000003-1101", "name": "CORP\\GrpA",         "kind": "Group", "memberOf": [ "S-1-5-21-1000000001-2000000002-3000000003-1102" ] },
+    { "sid": "S-1-5-21-1000000001-2000000002-3000000003-1102", "name": "CORP\\GrpB",         "kind": "Group", "memberOf": [ "S-1-5-21-1000000001-2000000002-3000000003-1101", "S-1-5-21-1000000001-2000000002-3000000003-1103" ] },
+    { "sid": "S-1-5-21-1000000001-2000000002-3000000003-1103", "name": "CORP\\Projekt-RW",   "kind": "Group" }
+  ],
+  "localGroups": [
+    { "sid": "S-1-5-32-545", "members": [ "S-1-5-21-1000000001-2000000002-3000000003-513", "S-1-5-11", "S-1-5-4" ] }
+  ],
+  "shares": {
+    "A": [ { "name": "Jeder", "sid": "S-1-1-0", "type": "Allow", "right": "Full" } ],
+    "B": [ { "name": "Jeder", "sid": "S-1-1-0", "type": "Allow", "right": "Read" } ]
+  }
+}
