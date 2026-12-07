@@ -442,7 +442,7 @@ function ConvertTo-NPAPrincipalReport {
         foreach ($r in $Compare.Rows) {
             $lx = if ($r.X) { $r.X.LostText } else { '' }
             $ly = if ($r.Y) { $r.Y.LostText } else { '' }
-            if ($ChangesOnly -and -not ($lx -or $ly -or $r.Difference)) { continue }
+            if ($ChangesOnly -and -not ($lx -or $ly -or $r.Difference -or $r.NtfsOnly)) { continue }
             [pscustomobject][ordered]@{
                 Pfad          = $r.DisplayPath
                 Typ           = if ($r.IsDirectory) { 'Ordner' } else { 'Datei' }
@@ -456,6 +456,7 @@ function ConvertTo-NPAPrincipalReport {
                 VerlustY      = $ly
                 GrundY        = if ($r.Y) { $r.Y.LossReason } else { '' }
                 UnterschiedXY = $r.Difference
+                NurNtfs       = $r.NtfsOnly
             }
         }
     }

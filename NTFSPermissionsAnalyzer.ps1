@@ -97,6 +97,7 @@ function Set-Mode {
     $ui.tabAcesB.Visibility = if ($xy) { 'Collapsed' } else { 'Visible' }
     $ui.lgDiff.Text = if ($xy) { 'hat mehr' } else { 'abweichend' }
     $ui.lgLoss.Text = if ($xy) { 'weniger / Verlust' } else { 'Rechteverlust' }
+    foreach ($lg in $ui.lgInh, $ui.lgOnlyA, $ui.lgOnlyB) { $lg.Visibility = if ($xy) { 'Collapsed' } else { 'Visible' } }   # gibt es im X/Y-Vergleich nicht
     $labels = if ($xy) { @{ NurA = 'X hat mehr'; NurB = 'Y hat mehr'; Abweichend = 'X/Y unterschiedlich' } } else { @{ NurA = 'Nur in A'; NurB = 'Nur in B'; Abweichend = 'Abweichend' } }
     foreach ($item in $ui.cmbFilter.Items) { if ($labels.ContainsKey($item.Tag)) { $item.Content = $labels[$item.Tag] } }
     $ui.grpA.Header = if ($xy) { 'X' } else { 'A' }; $ui.grpB.Header = if ($xy) { 'Y' } else { 'B' }
@@ -145,6 +146,8 @@ function Update-Tree {
         $tr = [NTFSPermissionsAnalyzer.TreeBuilder]::BuildPrincipals($S.Pc.Rows, $S.Scan.RootDisplay, $search, $tag, $expand)
         $ui.treeA.ItemsSource = $tr.RootsA; $ui.treeB.ItemsSource = $tr.RootsB
         $nDiff = @($S.Pc.Rows | Where-Object { $_.Difference }).Count
+        $nNtfs = @($S.Pc.Rows | Where-Object { $_.NtfsOnly }).Count
+        if ($nNtfs) { $nDiff = "$nDiff (dazu nur NTFS verschieden: $nNtfs)" }
         Set-Status ("{0} von {1} Pfaden angezeigt. X/Y unterschiedlich: {2}. {3} Eintraege, {4} Fehler{5}" -f $tr.Shown, $tr.Total, $nDiff,
             $S.Scan.Entries.Count, $S.Scan.ErrorCount, $(if ($S.Scan.Cancelled) { ' - ABGEBROCHEN, unvollstaendig' } else { '' }))
         return
@@ -171,7 +174,7 @@ function Show-DetailsXY($node) {
     if ($acl) { [void]$sb.AppendLine("Owner: $($acl.OwnerDisplay) | Vererbung: $(if ($acl.Protected) { 'DEAKTIVIERT' } else { 'aktiv' }) | explizit: $($acl.ExplicitCount), geerbt: $($acl.InheritedCount)") }
     if ($r.Entry.Error) { [void]$sb.AppendLine($r.Entry.Error) }
     [void]$sb.AppendLine('')
-    [void]$sb.AppendLine($(if ($r.Difference) { "X/Y: $($r.Difference)" } else { 'X und Y haben hier dieselben effektiven Rechte.' }))
+    [void]$sb.AppendLine($(if ($r.Difference) { "X/Y: $($r.Difference)" } elseif ($r.NtfsOnly) { "X/Y: $($r.NtfsOnly)" } else { 'X und Y haben hier dieselben effektiven Rechte.' }))
     $ui.txtDiff.Text = $sb.ToString()
     $ui.dgA.ItemsSource = [Collections.ArrayList]@(Get-NPAAceTable -Scan $S.Scan -RelPath $node.RelPath -WarningAction SilentlyContinue)
     $ef = New-Object System.Text.StringBuilder

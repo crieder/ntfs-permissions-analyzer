@@ -184,6 +184,7 @@ namespace NTFSPermissionsAnalyzer
                 if (ee.Lost != 0) { badges.Add("Verlust"); n.Background = Marks.Loss; tip.Add("Rechteverlust: " + ee.LostText + " - " + ee.LossReason); }
             }
             if (r.Difference.Length > 0) tip.Add("X/Y: " + r.Difference);
+            else if (r.NtfsOnly.Length > 0) tip.Add(r.NtfsOnly);
             n.Badge = string.Join(" · ", badges.ToArray());
             n.ToolTip = string.Join("\n", tip.ToArray());
             return n;

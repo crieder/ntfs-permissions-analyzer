@@ -496,6 +496,7 @@ namespace NTFSPermissionsAnalyzer
         public int OnlyX;                // Rechte, die nur X hat
         public int OnlyY;
         public string Difference = "";
+        public string NtfsOnly = "";     // NTFS verschieden, ueber die Freigabe aber gleich
         public string DisplayPath { get { return RelPath.Length == 0 ? @"\" : @"\" + RelPath; } }
     }
 
@@ -652,6 +653,8 @@ namespace NTFSPermissionsAnalyzer
                     if (r.OnlyX != 0) parts.Add("Y fehlt " + Rights.ToText(r.OnlyX) + ": " + WhyMissing(scan, ey, k, r.OnlyX, ty));
                     if (r.OnlyY != 0) parts.Add("X fehlt " + Rights.ToText(r.OnlyY) + ": " + WhyMissing(scan, ex, k, r.OnlyY, tx));
                     r.Difference = string.Join(" | ", parts.ToArray());
+                    if (parts.Count == 0 && ((r.X.Granted ^ r.Y.Granted) & ~Synchronize) != 0)
+                        r.NtfsOnly = "nur NTFS verschieden (X " + r.X.GrantedText + ", Y " + r.Y.GrantedText + "), ueber die Freigabe gleich";
                 }
                 list.Add(r);
             }

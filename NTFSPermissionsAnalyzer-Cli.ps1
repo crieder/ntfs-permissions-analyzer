@@ -85,7 +85,7 @@ if ($PSCmdlet.ParameterSetName -eq 'XY') {
         foreach ($cy in $tok.Cycles) { Write-Host "  Zirkelbezug: $cy" -ForegroundColor Red }
     }
     if ($pc.Share -and -not $pc.Share.Error) {
-        Write-Host ("Freigabe {0}: X {1} | Y {2}. Effektiv ueber Netzwerk = NTFS ∩ Freigabe." -f $pc.Share.Share,
+        Write-Host ("Freigabe {0}: X {1} | Y {2}. Effektiv ueber Netzwerk = Schnittmenge aus NTFS und Freigabe." -f $pc.Share.Share,
             [NTFSPermissionsAnalyzer.Rights]::ToText([NTFSPermissionsAnalyzer.EffectiveRights]::EvaluateShare($pc.Share, $pc.TokenX)),
             [NTFSPermissionsAnalyzer.Rights]::ToText([NTFSPermissionsAnalyzer.EffectiveRights]::EvaluateShare($pc.Share, $pc.TokenY)))
     }
@@ -105,10 +105,12 @@ if ($PSCmdlet.ParameterSetName -eq 'XY') {
             $row = $pc.Rows | Where-Object { $_.DisplayPath -eq $l.Pfad } | Select-Object -First 1
             foreach ($side in 'X', 'Y') { foreach ($s in $row.$side.Sources) { Write-Host "      $side Quelle: $s" -ForegroundColor DarkGray } }
         }
+        elseif ($l.NurNtfs) { Write-Host "   X/Y: $($l.NurNtfs)" -ForegroundColor DarkYellow }
     }
     $nDiff = @($pc.Rows | Where-Object { $_.Difference }).Count
+    $nNtfs = @($pc.Rows | Where-Object { $_.NtfsOnly }).Count
     Write-Host ''
-    Write-Host "Unterschiedlich: $nDiff von $($pc.Rows.Count) Pfaden"
+    Write-Host "Unterschiedlich: $nDiff von $($pc.Rows.Count) Pfaden$(if ($nNtfs) { " (dazu nur NTFS verschieden, ueber die Freigabe gleich: $nNtfs)" })"
     if ($Export) { Export-NPAReport -PrincipalCompare $pc -Path $Export; Write-Host "Export: $((Resolve-Path $Export).Path)" }
     Write-Host "Log: $LogFile"
     if ($scan.Cancelled -or $scan.ErrorCount) { exit 2 }
@@ -187,7 +189,7 @@ if ($Principal) {
         $tok = $eff."Token$side"
         $sm = [NTFSPermissionsAnalyzer.EffectiveRights]::EvaluateShare($sh, $tok)
         $txt = if ($sm) { [NTFSPermissionsAnalyzer.Rights]::ToText($sm) } else { 'kein Zugriff' }
-        Write-Host "Freigabe ${side} ($($sh.Share)): $(($sh.Aces | ForEach-Object { "$($_.Name) $(if ($_.Deny) {'Verweigern'} else {'Zulassen'}) $($_.Right)" }) -join ', ') -> fuer $($eff.Principal.Name): $txt. Effektiv ueber Netzwerk = NTFS ∩ Freigabe."
+        Write-Host "Freigabe ${side} ($($sh.Share)): $(($sh.Aces | ForEach-Object { "$($_.Name) $(if ($_.Deny) {'Verweigern'} else {'Zulassen'}) $($_.Right)" }) -join ', ') -> fuer $($eff.Principal.Name): $txt. Effektiv ueber Netzwerk = Schnittmenge aus NTFS und Freigabe."
     }
 
     Write-Host ''

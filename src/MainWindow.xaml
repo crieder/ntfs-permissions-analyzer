@@ -133,9 +133,9 @@
             <CheckBox x:Name="chkExplicit" Content="Nur-geerbte Abweichungen ausblenden" VerticalAlignment="Center" Margin="12,0,0,0"/>
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                 <Border Style="{StaticResource Legend}" Background="#FFEFA8"><TextBlock x:Name="lgDiff" Text="abweichend"/></Border>
-                <Border Style="{StaticResource Legend}" Background="#FFF8DC"><TextBlock Text="nur geerbt"/></Border>
-                <Border Style="{StaticResource Legend}" Background="#CCE5FF"><TextBlock Text="nur in A"/></Border>
-                <Border Style="{StaticResource Legend}" Background="#F6D5F7"><TextBlock Text="nur in B"/></Border>
+                <Border x:Name="lgInh" Style="{StaticResource Legend}" Background="#FFF8DC"><TextBlock Text="nur geerbt"/></Border>
+                <Border x:Name="lgOnlyA" Style="{StaticResource Legend}" Background="#CCE5FF"><TextBlock Text="nur in A"/></Border>
+                <Border x:Name="lgOnlyB" Style="{StaticResource Legend}" Background="#F6D5F7"><TextBlock Text="nur in B"/></Border>
                 <Border Style="{StaticResource Legend}" Background="#E6D9FF"><TextBlock Text="Vererbung aus" FontWeight="Bold"/></Border>
                 <Border Style="{StaticResource Legend}" Background="#FFC9C9"><TextBlock x:Name="lgLoss" Text="Rechteverlust"/></Border>
                 <Border Style="{StaticResource Legend}" Background="#EEEEEE"><TextBlock Text="fehlt" Foreground="Gray"/></Border>
