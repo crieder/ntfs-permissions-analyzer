@@ -425,7 +425,13 @@ namespace NTFSPermissionsAnalyzer
                     finally { NativeNet.NetApiBufferFree(buf); }
                 }
                 System.Net.IPAddress ip;
-                if (System.Net.IPAddress.TryParse(s, out ip)) return null;   // IP ohne Namensauskunft: lokale Konten nicht erkennbar
+                if (System.Net.IPAddress.TryParse(s, out ip))
+                {
+                    // IP-Adresse ohne Antwort von NetWkstaGetInfo: Rueckwaertsaufloesung im DNS
+                    try { s = System.Net.Dns.GetHostEntry(ip).HostName; }
+                    catch { return null; }
+                    if (System.Net.IPAddress.TryParse(s, out ip)) return null;
+                }
                 int dot = s.IndexOf('.');
                 return (dot < 0 ? s : s.Substring(0, dot)).ToUpperInvariant();
             });

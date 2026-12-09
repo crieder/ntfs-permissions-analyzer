@@ -19,7 +19,7 @@ if (-not ('NTFSPermissionsAnalyzer.GroupResolver' -as [type])) {
                  'Microsoft.Win32.Primitives', 'System.Security.AccessControl', 'System.Security.Principal.Windows',
                  'System.IO.FileSystem.AccessControl', 'System.ComponentModel.Primitives', 'System.ComponentModel',
                  'System.Runtime.InteropServices', 'System.Threading', 'System.Threading.Tasks', 'System.Text.Encoding.Extensions',
-                 'System.ObjectModel'
+                 'System.ObjectModel', 'System.Net.Primitives', 'System.Net.NameResolution'
     }
     $src = 'Core', 'Groups', 'Gui' | ForEach-Object { Join-Path $PSScriptRoot "NTFSPermissionsAnalyzer.$_.cs" }
     Add-Type -Path $src -ReferencedAssemblies $refs -ErrorAction Stop

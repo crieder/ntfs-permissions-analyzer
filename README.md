@@ -86,7 +86,8 @@ danach im zuletzt gewählten Ordner.
 
 - ACEs werden über die SID verglichen. Lokale Konten zweier Fileserver haben verschiedene SIDs und erscheinen
   deshalb als Abweichung, auch bei gleichem Namen; dafür gibt es den Filter „Lokale Konten“. Er erkennt lokale
-  Konten am Rechnernamen des Fileservers; verwaiste lokale SIDs (gelöschte Konten) bleiben ungefiltert.
+  Konten am Rechnernamen des Fileservers (bei einer IP-Adresse über den Server selbst oder die
+  DNS-Rückwärtsauflösung); verwaiste lokale SIDs (gelöschte Konten) bleiben ungefiltert.
   Die Reihenfolge der ACEs wird beim Vergleich ignoriert.
 - Effektive Rechte werden wie bei Windows in DACL-Reihenfolge ausgewertet; Besitzer erhalten implizit
   „Berechtigungen lesen/ändern“. Nicht berücksichtigt: Dynamic Access Control (Claims), Privilegien wie
