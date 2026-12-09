@@ -77,6 +77,12 @@ namespace NTFSPermissionsAnalyzer
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern bool LookupAccountSidW(string lpSystemName, byte[] Sid, StringBuilder lpName, ref int cchName,
             StringBuilder lpReferencedDomainName, ref int cchReferencedDomainName, out int peUse);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WKSTA_INFO_100 { public int platform_id; public IntPtr computername; public IntPtr langroup; public int ver_major; public int ver_minor; }
+
+        [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+        public static extern int NetWkstaGetInfo(string servername, int level, out IntPtr bufptr);
     }
 
     // ------------------------------------------------------------------ Pfade
@@ -166,6 +172,8 @@ namespace NTFSPermissionsAnalyzer
         public InheritanceFlags Inheritance;
         public PropagationFlags Propagation;
         public bool IsInherited;
+        public string CmpSid;            // Vergleichsidentitaet (Filter "Lokale Konten gleichsetzen"), null = Sid
+        public bool Ignored;             // vom Filter "Lokale Konten ausblenden" aus dem Vergleich genommen
 
         public string KindText { get { return Kind == AceKind.Allow ? "Zulassen" : Kind == AceKind.Deny ? "Verweigern" : "Sonstig"; } }
         public string RightsText { get { return Rights.ToText(Mask); } }
@@ -174,7 +182,7 @@ namespace NTFSPermissionsAnalyzer
         public string Who { get { return string.IsNullOrEmpty(Name) ? Sid : Name; } }
 
         /// <summary>Vergleichsschluessel: alle relevanten Eigenschaften.</summary>
-        public string Key { get { return Sid + "|" + (int)Kind + "|" + Mask + "|" + (int)Inheritance + "|" + (int)Propagation + "|" + (IsInherited ? 1 : 0); } }
+        public string Key { get { return (CmpSid ?? Sid) + "|" + (int)Kind + "|" + Mask + "|" + (int)Inheritance + "|" + (int)Propagation + "|" + (IsInherited ? 1 : 0); } }
 
         public override string ToString()
         {
@@ -189,6 +197,8 @@ namespace NTFSPermissionsAnalyzer
         public string OwnerSid;
         public string OwnerName;
         public bool OwnerUnresolved;
+        public string OwnerCmp;          // Vergleichsidentitaet des Owners (Filter lokale Konten), null = OwnerSid
+        public bool OwnerIgnored;
         public bool Protected;           // "Vererbung deaktiviert" (SE_DACL_PROTECTED)
         public bool NullDacl;            // keine DACL = jeder hat Vollzugriff
         public List<AceInfo> Aces = new List<AceInfo>();
@@ -266,6 +276,7 @@ namespace NTFSPermissionsAnalyzer
         public string Root;              // \\?\-Form
         public string RootDisplay;
         public string Server;
+        public string ComputerName;      // NetBIOS-Name des Fileservers (fuer lokale Konten), nach ResolveAll gesetzt
         public Dictionary<string, ScanEntry> Entries = new Dictionary<string, ScanEntry>(StringComparer.OrdinalIgnoreCase);
         public int ErrorCount;
         public bool Cancelled;
@@ -367,6 +378,7 @@ namespace NTFSPermissionsAnalyzer
         /// <summary>Setzt Namen fuer alle ACEs/Owner eines Scans (jede SID nur einmal nachgeschlagen).</summary>
         public void ResolveAll(ScanResult scan)
         {
+            scan.ComputerName = LocalAccounts.ComputerName(scan.Server);
             var seen = new HashSet<AclInfo>();
             foreach (var e in scan.Entries.Values)
             {
@@ -381,6 +393,71 @@ namespace NTFSPermissionsAnalyzer
                     if (a.Sid == "?") continue;
                     var r = Resolve(scan.Server, a.Sid);
                     a.Name = r.Name; a.Unresolved = r.Unresolved;
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Lokale Konten
+    /// <summary>Filter fuer lokale Konten beim Vergleich zweier Fileserver.</summary>
+    public enum LocalAccountMode { Off, Equate, Hide }
+
+    /// <summary>
+    /// Lokale Konten zweier Server haben verschiedene SIDs (S-1-5-21-&lt;Maschine&gt;-RID), obwohl sie dasselbe meinen.
+    /// Equate: maschinenlokale SIDs werden ueber die RID (bis 999, z. B. 500 Administrator) bzw. den Kontonamen
+    /// (ab 1000, RIDs sind je Server zufaellig) gleichgesetzt. BUILTIN-SIDs (S-1-5-32-...) sind ohnehin gleich.
+    /// Hide: BUILTIN- und maschinenlokale Konten fallen ganz aus dem Vergleich.
+    /// </summary>
+    public static class LocalAccounts
+    {
+        static readonly ConcurrentDictionary<string, string> _names = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>NetBIOS-Name des Servers (NetWkstaGetInfo, sonst aus dem Hostnamen); null/leer = dieser PC.</summary>
+        public static string ComputerName(string server)
+        {
+            if (string.IsNullOrEmpty(server)) return Environment.MachineName;
+            return _names.GetOrAdd(server, delegate (string s)
+            {
+                IntPtr buf;
+                if (Native.NetWkstaGetInfo(s, 100, out buf) == 0)
+                {
+                    try { return Marshal.PtrToStringUni(((Native.WKSTA_INFO_100)Marshal.PtrToStructure(buf, typeof(Native.WKSTA_INFO_100))).computername); }
+                    finally { NativeNet.NetApiBufferFree(buf); }
+                }
+                System.Net.IPAddress ip;
+                if (System.Net.IPAddress.TryParse(s, out ip)) return null;   // IP ohne Namensauskunft: lokale Konten nicht erkennbar
+                int dot = s.IndexOf('.');
+                return (dot < 0 ? s : s.Substring(0, dot)).ToUpperInvariant();
+            });
+        }
+
+        /// <summary>Vergleichsidentitaet: null = kein lokales Konto, sonst "LOKAL:..." bzw. die BUILTIN-SID.</summary>
+        public static string Classify(string sid, string name, string computer)
+        {
+            if (string.IsNullOrEmpty(sid)) return null;
+            if (sid.StartsWith("S-1-5-32-", StringComparison.OrdinalIgnoreCase)) return sid;
+            if (string.IsNullOrEmpty(computer) || string.IsNullOrEmpty(name) || !sid.StartsWith("S-1-5-21-", StringComparison.OrdinalIgnoreCase)) return null;
+            if (!name.StartsWith(computer + @"\", StringComparison.OrdinalIgnoreCase)) return null;
+            string rid = sid.Substring(sid.LastIndexOf('-') + 1);
+            int r;
+            return int.TryParse(rid, out r) && r < 1000 ? "LOKAL:" + rid : "LOKAL:" + name.Substring(computer.Length + 1).ToUpperInvariant();
+        }
+
+        /// <summary>Setzt Vergleichsidentitaet und Ausblendung fuer alle ACEs und Owner eines Scans (nach ResolveAll).</summary>
+        public static void Apply(ScanResult scan, LocalAccountMode mode)
+        {
+            var seen = new HashSet<AclInfo>();
+            foreach (var e in scan.Entries.Values)
+            {
+                if (e.Acl == null || !seen.Add(e.Acl)) continue;
+                string c = mode == LocalAccountMode.Off ? null : Classify(e.Acl.OwnerSid, e.Acl.OwnerName, scan.ComputerName);
+                e.Acl.OwnerCmp = mode == LocalAccountMode.Equate ? c : null;
+                e.Acl.OwnerIgnored = mode == LocalAccountMode.Hide && c != null;
+                foreach (var a in e.Acl.Aces)
+                {
+                    c = mode == LocalAccountMode.Off ? null : Classify(a.Sid, a.Name, scan.ComputerName);
+                    a.CmpSid = mode == LocalAccountMode.Equate ? c : null;
+                    a.Ignored = mode == LocalAccountMode.Hide && c != null;
                 }
             }
         }
@@ -588,6 +665,14 @@ namespace NTFSPermissionsAnalyzer
 
     public static class TreeComparer
     {
+        /// <summary>Vergleicht zwei Scans mit Filter fuer lokale Konten (Scans muessen aufgeloest sein).</summary>
+        public static List<CompareRow> Compare(ScanResult a, ScanResult b, LocalAccountMode mode)
+        {
+            LocalAccounts.Apply(a, mode);
+            LocalAccounts.Apply(b, mode);
+            return Compare(a, b);
+        }
+
         /// <summary>Vergleicht zwei Scans pro relativem Pfad. Ergebnis in Baumreihenfolge (Pre-Order).</summary>
         public static List<CompareRow> Compare(ScanResult a, ScanResult b)
         {
@@ -647,7 +732,7 @@ namespace NTFSPermissionsAnalyzer
         {
             if (ReferenceEquals(a, b) || a.Sddl == b.Sddl) return;   // gleiche SDDL = identisch
 
-            if (!string.Equals(a.OwnerSid, b.OwnerSid, StringComparison.OrdinalIgnoreCase))
+            if (!(a.OwnerIgnored && b.OwnerIgnored) && !string.Equals(a.OwnerCmp ?? a.OwnerSid, b.OwnerCmp ?? b.OwnerSid, StringComparison.OrdinalIgnoreCase))
                 diffs.Add(new DiffItem { Category = "Owner", Side = "A/B", Detail = "Owner A: " + a.OwnerDisplay + " | B: " + b.OwnerDisplay });
             if (a.Protected != b.Protected)
                 diffs.Add(new DiffItem { Category = "Vererbung", Side = a.Protected ? "A" : "B", Detail = "Vererbung deaktiviert nur in " + (a.Protected ? "A" : "B") });
@@ -685,10 +770,11 @@ namespace NTFSPermissionsAnalyzer
         static List<AceInfo> Subtract(List<AceInfo> from, List<AceInfo> other)
         {
             var counts = new Dictionary<string, int>();
-            foreach (var o in other) { int c; counts.TryGetValue(o.Key, out c); counts[o.Key] = c + 1; }
+            foreach (var o in other) { if (o.Ignored) continue; int c; counts.TryGetValue(o.Key, out c); counts[o.Key] = c + 1; }
             var res = new List<AceInfo>();
             foreach (var f in from)
             {
+                if (f.Ignored) continue;
                 int c;
                 if (counts.TryGetValue(f.Key, out c) && c > 0) counts[f.Key] = c - 1;
                 else res.Add(f);
@@ -706,7 +792,7 @@ namespace NTFSPermissionsAnalyzer
             for (int i = 0; i < list.Count; i++)
             {
                 var y = list[i];
-                if (y.Sid != x.Sid || y.Kind != x.Kind) continue;
+                if ((y.CmpSid ?? y.Sid) != (x.CmpSid ?? x.Sid) || y.Kind != x.Kind) continue;
                 int score = (y.Mask == x.Mask ? 4 : 0)
                           + (y.Inheritance == x.Inheritance && y.Propagation == x.Propagation ? 2 : 0)
                           + (y.IsInherited == x.IsInherited ? 1 : 0);
@@ -727,6 +813,7 @@ namespace NTFSPermissionsAnalyzer
         public Task<List<CompareRow>> Task;
         public ScanResult ResultA, ResultB;
         public volatile string Phase = "bereit";
+        public LocalAccountMode LocalMode;
 
         public void Start(string pathA, string pathB, int maxDepth, bool includeFiles, Logger log)
         {
@@ -742,7 +829,7 @@ namespace NTFSPermissionsAnalyzer
                 Resolver.ResolveAll(ResultA);
                 Resolver.ResolveAll(ResultB);
                 Phase = "Vergleich";
-                var rows = TreeComparer.Compare(ResultA, ResultB);
+                var rows = TreeComparer.Compare(ResultA, ResultB, LocalMode);
                 Phase = "fertig";
                 return rows;
             }, TaskCreationOptions.LongRunning);

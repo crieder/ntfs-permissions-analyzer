@@ -12,6 +12,10 @@ Hersteller: **Software.Solutions.ForYou.at** ([Impressum](https://software.solut
 - **Zwei Pfade vergleichen (A/B):** rekursiver Scan beider Bäume, Vergleich pro relativem Pfad:
   Ordner nur in A oder nur in B, ACE-Unterschiede (Identität, Zulassen/Verweigern, Rechte, Vererbungs- und
   Weitergabe-Flags, geerbt/explizit), Owner, Schalter „Vererbung deaktiviert“.
+- **Filter „Lokale Konten“ (optional, Standard aus):** lokale Konten zweier Fileserver gleichsetzen
+  (feste Konten wie Administrator über die RID, eigene lokale Konten über den Namen) oder ganz ausblenden
+  (BUILTIN- und maschinenlokale Konten). In der GUI als Kästchen in der Filterzeile, in der Kommandozeile
+  `-LokaleKontenGleich` bzw. `-LokaleKontenAus`.
 - **Vererbungsanalyse:** zeigt, wo die Vererbung unterbrochen ist und wo explizite ACEs die Rechte in der Tiefe ändern.
 - **Gruppenauflösung:** für einen User oder eine Gruppe alle verschachtelten Gruppen mit Pfad
   (z. B. `max -> GrpA -> GrpB -> Projekt-RW`), inklusive Primary Group, Zirkelbezügen, Well-known SIDs und lokalen
@@ -48,12 +52,16 @@ Kommandozeile:
 # Zwei Pfade vergleichen, effektive Rechte für einen User, Export nach Excel
 .\NTFSPermissionsAnalyzer-Cli.ps1 -PathA \\srv1\daten\Projekte -PathB \\srv2\daten\Projekte -MaxDepth 3 -Principal FIRMA\max -Export .\vergleich.xlsx
 
+# Zwei Fileserver vergleichen, lokale Konten gleichsetzen
+.\NTFSPermissionsAnalyzer-Cli.ps1 -PathA \\srv1\daten -PathB \\srv2\daten -LokaleKontenGleich
+
 # Zwei User/Gruppen im selben Pfad vergleichen
 .\NTFSPermissionsAnalyzer-Cli.ps1 -Path \\srv1\daten\Projekte -PrincipalX FIRMA\max -PrincipalY FIRMA\eva -Export .\xy.html
 ```
 
 Exitcode: 0 = keine Unterschiede, 1 = Unterschiede, 2 = Fehler oder Abbruch.
-Das Protokoll liegt unter `%TEMP%\NTFSPermissionsAnalyzer-<Zeit>.log`, GUI-Exporte standardmäßig im Unterordner `export\`.
+Das Protokoll liegt unter `%TEMP%\NTFSPermissionsAnalyzer-<Zeit>.log`, GUI-Exporte standardmäßig unter `Dokumente\NTFS-PA`,
+danach im zuletzt gewählten Ordner.
 
 ## Testen ohne Domäne
 
@@ -77,7 +85,9 @@ Das Protokoll liegt unter `%TEMP%\NTFSPermissionsAnalyzer-<Zeit>.log`, GUI-Expor
 ## Grenzen
 
 - ACEs werden über die SID verglichen. Lokale Konten zweier Fileserver haben verschiedene SIDs und erscheinen
-  deshalb als Abweichung, auch bei gleichem Namen. Die Reihenfolge der ACEs wird beim Vergleich ignoriert.
+  deshalb als Abweichung, auch bei gleichem Namen; dafür gibt es den Filter „Lokale Konten“. Er erkennt lokale
+  Konten am Rechnernamen des Fileservers; verwaiste lokale SIDs (gelöschte Konten) bleiben ungefiltert.
+  Die Reihenfolge der ACEs wird beim Vergleich ignoriert.
 - Effektive Rechte werden wie bei Windows in DACL-Reihenfolge ausgewertet; Besitzer erhalten implizit
   „Berechtigungen lesen/ändern“. Nicht berücksichtigt: Dynamic Access Control (Claims), Privilegien wie
   Sicherungs-Operatoren, SID-History.

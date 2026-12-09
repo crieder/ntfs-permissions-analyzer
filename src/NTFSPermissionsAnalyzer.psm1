@@ -38,13 +38,15 @@ function Invoke-NPACompare {
         [Parameter(Mandatory)] [string] $PathB,
         [int] $MaxDepth = -1,
         [switch] $IncludeFiles,
+        [NTFSPermissionsAnalyzer.LocalAccountMode] $LocalAccounts = 'Off',
         [string] $LogFile = (Join-Path $env:TEMP ("NTFSPermissionsAnalyzer-{0:yyyyMMdd-HHmmss}.log" -f (Get-Date)))
     )
     $log = New-Object NTFSPermissionsAnalyzer.Logger $LogFile
     $job = New-Object NTFSPermissionsAnalyzer.CompareJob
+    $job.LocalMode = $LocalAccounts
     $done = $false
     try {
-        $log.Info("Vergleich A=$PathA B=$PathB")
+        $log.Info("Vergleich A=$PathA B=$PathB Lokale Konten=$LocalAccounts")
         $job.Start($PathA, $PathB, $MaxDepth, [bool]$IncludeFiles, $log)
         # Fortschritt abfragen; Strg+C beendet die Schleife, finally bricht den Scan sauber ab
         while (-not $job.Task.Wait(250)) {
@@ -69,6 +71,7 @@ function Invoke-NPACompare {
         A         = $job.ResultA
         B         = $job.ResultB
         Rows      = $rows
+        LocalMode = $LocalAccounts
         Cancelled = ($job.ResultA.Cancelled -or $job.ResultB.Cancelled)
         Resolver  = $job.Resolver
         LogFile   = $LogFile
@@ -464,6 +467,12 @@ function ConvertTo-NPAPrincipalReport {
 
 # ====================================================================== Export
 
+function Get-NPALocalModeText($Result) {
+    # Text fuer den Filter "Lokale Konten" (leer = aus)
+    $m = if ($Result.PSObject.Properties['LocalMode']) { "$($Result.LocalMode)" } else { 'Off' }
+    switch ($m) { 'Equate' { 'Lokale Konten gleichgesetzt (RID bzw. Name)' } 'Hide' { 'Lokale Konten ausgeblendet' } default { '' } }
+}
+
 function Export-NPAReport {
     <#
     .SYNOPSIS
@@ -495,6 +504,8 @@ function Export-NPAReport {
     elseif ($Result) {
         $info += "A: $($Result.A.RootDisplay) ($($Result.A.Entries.Count) Eintraege, $($Result.A.ErrorCount) Fehler)"
         $info += "B: $($Result.B.RootDisplay) ($($Result.B.Entries.Count) Eintraege, $($Result.B.ErrorCount) Fehler)"
+        $lm = Get-NPALocalModeText $Result
+        if ($lm) { $info += "Filter: $lm" }
         $legend = '<span class="diff">abweichend</span><span class="inh">nur geerbt abweichend</span><span class="onlya">nur in A</span><span class="onlyb">nur in B</span><span class="loss">Rechteverlust</span><span class="err">Fehler</span>'
         $sections.Add(@{ Title = 'Vergleich'; Suffix = ''; Rows = @($Result | ConvertTo-NPAReport -IncludeIdentical -ExplicitOnly:$ExplicitOnly)
             Class = { param($r) switch ($r.Status) { 'abweichend' { if ($r.NurGeerbt -eq 'ja') { 'inh' } else { 'diff' } } 'nur in A' { 'onlya' } 'nur in B' { 'onlyb' } 'Fehler' { 'err' } default { '' } } } })
@@ -551,4 +562,4 @@ th{background:#f0f0f0;position:sticky;top:0}.diff{background:#FFEFA8}.inh{backgr
     }
 }
 
-Export-ModuleMember -Function Invoke-NPACompare, ConvertTo-NPAReport, Get-NPAAceTable, New-NPADirectory, Get-NPAShareAccess, Invoke-NPAEffective, ConvertTo-NPAEffectiveReport, Get-NPAGroupTable, Write-NPAXlsx, Update-NPAAceNames, Invoke-NPAScan, Invoke-NPAPrincipalCompare, ConvertTo-NPAPrincipalReport, Export-NPAReport
+Export-ModuleMember -Function Invoke-NPACompare, ConvertTo-NPAReport, Get-NPAAceTable, New-NPADirectory, Get-NPAShareAccess, Invoke-NPAEffective, ConvertTo-NPAEffectiveReport, Get-NPAGroupTable, Write-NPAXlsx, Update-NPAAceNames, Invoke-NPAScan, Invoke-NPAPrincipalCompare, ConvertTo-NPAPrincipalReport, Export-NPAReport, Get-NPALocalModeText

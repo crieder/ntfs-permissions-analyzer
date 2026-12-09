@@ -116,7 +116,7 @@
         </Grid>
 
         <!-- Filter, Suche, Legende -->
-        <DockPanel Grid.Row="1" Margin="0,0,0,6" LastChildFill="False">
+        <WrapPanel Grid.Row="1" Margin="0,0,0,6" Orientation="Horizontal">
             <Label Content="Suche"/>
             <TextBox x:Name="txtSearch" Width="220" ToolTip="Teil des Pfades"/>
             <Label Content="Anzeigen" Margin="12,0,0,0"/>
@@ -131,7 +131,11 @@
                 <ComboBoxItem Content="Fehler" Tag="Fehler"/>
             </ComboBox>
             <CheckBox x:Name="chkExplicit" Content="Nur-geerbte Abweichungen ausblenden" VerticalAlignment="Center" Margin="12,0,0,0"/>
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+            <CheckBox x:Name="chkLocalEq" Content="Lokale Konten gleichsetzen" VerticalAlignment="Center" Margin="12,0,0,0"
+                      ToolTip="Lokale Konten beider Server (z. B. SERVER\Administrator, SERVER\Benutzer) gelten als gleich: feste Konten ueber die RID, eigene lokale Konten ueber den Namen. BUILTIN-Gruppen sind ohnehin gleich."/>
+            <CheckBox x:Name="chkLocalHide" Content="Lokale Konten ausblenden" VerticalAlignment="Center" Margin="12,0,0,0"
+                      ToolTip="ACEs und Owner von BUILTIN- und maschinenlokalen Konten fallen ganz aus dem Vergleich."/>
+            <StackPanel x:Name="pnlLegend" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
                 <Border Style="{StaticResource Legend}" Background="#FFEFA8"><TextBlock x:Name="lgDiff" Text="abweichend"/></Border>
                 <Border x:Name="lgInh" Style="{StaticResource Legend}" Background="#FFF8DC"><TextBlock Text="nur geerbt"/></Border>
                 <Border x:Name="lgOnlyA" Style="{StaticResource Legend}" Background="#CCE5FF"><TextBlock Text="nur in A"/></Border>
@@ -140,7 +144,7 @@
                 <Border Style="{StaticResource Legend}" Background="#FFC9C9"><TextBlock x:Name="lgLoss" Text="Rechteverlust"/></Border>
                 <Border Style="{StaticResource Legend}" Background="#EEEEEE"><TextBlock Text="fehlt" Foreground="Gray"/></Border>
             </StackPanel>
-        </DockPanel>
+        </WrapPanel>
 
         <!-- Zweigeteilte Baumansicht -->
         <Grid Grid.Row="2">

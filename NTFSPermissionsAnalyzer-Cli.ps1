@@ -20,6 +20,10 @@
     Auch Dateien vergleichen (sonst nur Ordner).
 .PARAMETER ExplicitOnly
     Pfade ausblenden, deren Abweichungen nur aus geerbten ACEs bestehen.
+.PARAMETER LokaleKontenGleich
+    Lokale Konten beider Server gleichsetzen: feste Konten (RID bis 999) ueber die RID, eigene lokale Konten ueber den Namen.
+.PARAMETER LokaleKontenAus
+    BUILTIN- und maschinenlokale Konten (ACEs und Owner) nicht vergleichen.
 .PARAMETER Csv
     Exportiert die Abweichungen als CSV (Semikolon, UTF-8, Excel-tauglich).
 .PARAMETER LogFile
@@ -57,6 +61,8 @@ param(
     [int] $MaxDepth = -1,
     [switch] $IncludeFiles,
     [switch] $ExplicitOnly,
+    [Parameter(ParameterSetName = 'AB')] [switch] $LokaleKontenGleich,
+    [Parameter(ParameterSetName = 'AB')] [switch] $LokaleKontenAus,
     [string] $Csv,
     [string] $LogFile = (Join-Path $env:TEMP ("NTFSPermissionsAnalyzer-{0:yyyyMMdd-HHmmss}.log" -f (Get-Date))),
     [string] $Principal,
@@ -118,7 +124,9 @@ if ($PSCmdlet.ParameterSetName -eq 'XY') {
     exit 0
 }
 
-$res = Invoke-NPACompare -PathA $PathA -PathB $PathB -MaxDepth $MaxDepth -IncludeFiles:$IncludeFiles -LogFile $LogFile
+if ($LokaleKontenGleich -and $LokaleKontenAus) { Write-Warning '-LokaleKontenGleich und -LokaleKontenAus schliessen sich aus.'; exit 2 }
+$lm = if ($LokaleKontenGleich) { 'Equate' } elseif ($LokaleKontenAus) { 'Hide' } else { 'Off' }
+$res = Invoke-NPACompare -PathA $PathA -PathB $PathB -MaxDepth $MaxDepth -IncludeFiles:$IncludeFiles -LocalAccounts $lm -LogFile $LogFile
 if ($null -eq $res.Rows) { Write-Warning 'Abgebrochen.'; exit 2 }
 
 # --- Zusammenfassung
@@ -128,6 +136,7 @@ Write-Host ''
 Write-Host ("A: {0}  ({1} Eintraege, {2} Fehler, {3} versch. ACLs, {4:0.0} s)" -f $res.A.RootDisplay, $res.A.Entries.Count, $res.A.ErrorCount, $res.A.UniqueAcls, $res.A.Duration.TotalSeconds)
 Write-Host ("B: {0}  ({1} Eintraege, {2} Fehler, {3} versch. ACLs, {4:0.0} s)" -f $res.B.RootDisplay, $res.B.Entries.Count, $res.B.ErrorCount, $res.B.UniqueAcls, $res.B.Duration.TotalSeconds)
 Write-Host ('Status: ' + (($stat | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', ') + "  (davon nur geerbte Abweichungen: $inhOnly)")
+if ($lm -ne 'Off') { Write-Host "Filter: $(Get-NPALocalModeText $res)" }
 if ($res.Cancelled) { Write-Warning 'Scan wurde abgebrochen - Ergebnis ist unvollstaendig.' }
 
 # --- Abweichungen

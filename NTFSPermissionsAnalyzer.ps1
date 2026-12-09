@@ -14,6 +14,8 @@
     Optional vorbelegen; sind PathA und PathB gesetzt, startet der Scan sofort.
 .PARAMETER Filter
     Vorbelegter Anzeigefilter (Alle, Auffaellig, Abweichend, NurA, NurB, Vererbungsbruch, Rechteverlust, Fehler).
+.PARAMETER LocalAccounts
+    Filter lokale Konten vorbelegen: Off, Equate (gleichsetzen) oder Hide (ausblenden).
 .PARAMETER Snapshot
     Nur fuer Tests: nach Scan und Berechnung ein PNG des Fensters speichern und beenden.
 
@@ -33,6 +35,7 @@ param(
     [ValidateSet('AB', 'XY')] [string] $Mode = 'AB',
     [string] $MockDirectory,
     [string] $Filter = 'Alle',
+    [ValidateSet('Off', 'Equate', 'Hide')] [string] $LocalAccounts = 'Off',
     [string] $Snapshot
 )
 
@@ -63,6 +66,23 @@ foreach ($n in $xaml.SelectNodes("//*[@*[local-name()='Name']]")) { $name = $n.G
 $icon = Join-Path $PSScriptRoot 'assets\AppIcon.ico'
 if (Test-Path -LiteralPath $icon) { $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]$icon) }
 
+# Fenster an den Arbeitsbereich anpassen (kleine Bildschirme, z. B. 1280x800 in RDP): nie groesser als der Bildschirm
+$wa = [Windows.SystemParameters]::WorkArea
+$win.MinWidth = [Math]::Min($win.MinWidth, $wa.Width); $win.MinHeight = [Math]::Min($win.MinHeight, $wa.Height)
+$win.Width = [Math]::Min($win.Width, $wa.Width); $win.Height = [Math]::Min($win.Height, $wa.Height)
+
+# Exportordner: Standard Dokumente\NTFS-PA, danach der zuletzt gewaehlte Ordner (HKCU, je Benutzer)
+$regKey = 'HKCU:\Software\SoSo4u\NTFS-PA'
+function Get-ExportDir {
+    $d = (Get-ItemProperty -LiteralPath $regKey -Name ExportDir -ErrorAction SilentlyContinue).ExportDir
+    if ($d -and (Test-Path -LiteralPath $d)) { return $d }
+    Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'NTFS-PA'
+}
+function Set-ExportDir([string] $Dir) {
+    if (-not (Test-Path -LiteralPath $regKey)) { [void](New-Item -Path $regKey -Force) }
+    Set-ItemProperty -LiteralPath $regKey -Name ExportDir -Value $Dir
+}
+
 # Taskleiste: eigene AppUserModelID, damit Windows das Fenster nicht unter powershell.exe gruppiert
 # und das Fenstersymbol zeigt. Eigenes Konsolenfenster (Start per Doppelklick/Verknuepfung) ausblenden,
 # eine Konsole, aus der der Benutzer gestartet hat, bleibt sichtbar.
@@ -85,6 +105,24 @@ $S = @{ Job = $null; ScanJob = $null; Log = $null; Res = $null; Eff = $null; Sca
 
 function Get-Mode { $ui.cmbMode.SelectedItem.Tag }
 
+# Filter "Lokale Konten": aus, gleichsetzen oder ausblenden (die beiden Kaestchen schliessen sich aus)
+function Get-LocalMode {
+    if ($ui.chkLocalEq.IsChecked) { 'Equate' } elseif ($ui.chkLocalHide.IsChecked) { 'Hide' } else { 'Off' }
+}
+
+function Get-DiffCount($Rows) { $n = 0; foreach ($r in $Rows) { if ($r.Status -eq 'Different') { $n++ } }; $n }
+
+# Vergleich mit dem gewaehlten Filter neu rechnen, ohne neu zu scannen
+function Update-LocalFilter {
+    if (-not $S.Res) { return }
+    $m = Get-LocalMode
+    $S.Res.Rows = [NTFSPermissionsAnalyzer.TreeComparer]::Compare($S.Res.A, $S.Res.B, $m)
+    $S.Res.LocalMode = $m
+    $S.Res.NDiff = Get-DiffCount $S.Res.Rows
+    Add-UiLog ("Filter lokale Konten: {0}, abweichend: {1}" -f $(switch ($m) { 'Equate' { 'gleichsetzen' } 'Hide' { 'ausblenden' } default { 'aus' } }), $S.Res.NDiff)
+    Update-Tree
+}
+
 # Texte je nach Modus umstellen (A/B: zwei Pfade, X/Y: zwei Principals im selben Pfad)
 function Set-Mode {
     $xy = (Get-Mode) -eq 'XY'
@@ -97,7 +135,7 @@ function Set-Mode {
     $ui.tabAcesB.Visibility = if ($xy) { 'Collapsed' } else { 'Visible' }
     $ui.lgDiff.Text = if ($xy) { 'hat mehr' } else { 'abweichend' }
     $ui.lgLoss.Text = if ($xy) { 'weniger / Verlust' } else { 'Rechteverlust' }
-    foreach ($lg in $ui.lgInh, $ui.lgOnlyA, $ui.lgOnlyB) { $lg.Visibility = if ($xy) { 'Collapsed' } else { 'Visible' } }   # gibt es im X/Y-Vergleich nicht
+    foreach ($lg in $ui.lgInh, $ui.lgOnlyA, $ui.lgOnlyB, $ui.chkLocalEq, $ui.chkLocalHide) { $lg.Visibility = if ($xy) { 'Collapsed' } else { 'Visible' } }   # gibt es im X/Y-Vergleich nicht
     $labels = if ($xy) { @{ NurA = 'X hat mehr'; NurB = 'Y hat mehr'; Abweichend = 'X/Y unterschiedlich' } } else { @{ NurA = 'Nur in A'; NurB = 'Nur in B'; Abweichend = 'Abweichend' } }
     foreach ($item in $ui.cmbFilter.Items) { if ($labels.ContainsKey($item.Tag)) { $item.Content = $labels[$item.Tag] } }
     $ui.grpA.Header = if ($xy) { 'X' } else { 'A' }; $ui.grpB.Header = if ($xy) { 'Y' } else { 'B' }
@@ -161,9 +199,9 @@ function Update-Tree {
     $tr = [NTFSPermissionsAnalyzer.TreeBuilder]::Build($S.Res.Rows, $effRows, $S.Res.A.RootDisplay, $S.Res.B.RootDisplay, $search, $tag, [bool]$ui.chkExplicit.IsChecked, $expand)
     $ui.treeA.ItemsSource = $tr.RootsA
     $ui.treeB.ItemsSource = $tr.RootsB
-    Set-Status ("{0} von {1} Pfaden angezeigt. A: {2} Eintraege, {3} Fehler | B: {4} Eintraege, {5} Fehler{6}" -f $tr.Shown, $tr.Total,
+    Set-Status ("{0} von {1} Pfaden angezeigt, abweichend: {7}. A: {2} Eintraege, {3} Fehler | B: {4} Eintraege, {5} Fehler{6}" -f $tr.Shown, $tr.Total,
         $S.Res.A.Entries.Count, $S.Res.A.ErrorCount, $S.Res.B.Entries.Count, $S.Res.B.ErrorCount,
-        $(if ($S.Res.Cancelled) { ' - ABGEBROCHEN, unvollstaendig' } else { '' }))
+        $(if ($S.Res.Cancelled) { ' - ABGEBROCHEN, unvollstaendig' } else { '' }), $S.Res.NDiff)
 }
 
 function Show-DetailsXY($node) {
@@ -278,8 +316,9 @@ function Start-Scan {
     $ui.grpA.Header = "A: $a"; $ui.grpB.Header = "B: $b"
     $logFile = Join-Path $env:TEMP ("NTFSPermissionsAnalyzer-{0:yyyyMMdd-HHmmss}.log" -f (Get-Date))
     $S.Log = New-Object NTFSPermissionsAnalyzer.Logger $logFile
-    $S.Log.Info("GUI-Vergleich A=$a B=$b Tiefe=$depth Dateien=$([bool]$ui.chkFiles.IsChecked)")
+    $S.Log.Info("GUI-Vergleich A=$a B=$b Tiefe=$depth Dateien=$([bool]$ui.chkFiles.IsChecked) Lokale Konten=$(Get-LocalMode)")
     $S.Job = New-Object NTFSPermissionsAnalyzer.CompareJob
+    $S.Job.LocalMode = Get-LocalMode
     $S.Job.Start($a, $b, $depth, [bool]$ui.chkFiles.IsChecked, $S.Log)
     Add-UiLog "Scan gestartet. Log: $logFile"
     Set-Busy $true
@@ -294,7 +333,7 @@ function Complete-Scan {
         return
     }
     $S.Res = [pscustomobject]@{
-        A = $job.ResultA; B = $job.ResultB; Rows = $job.Task.Result
+        A = $job.ResultA; B = $job.ResultB; Rows = $job.Task.Result; LocalMode = $job.LocalMode; NDiff = (Get-DiffCount $job.Task.Result)
         Cancelled = ($job.ResultA.Cancelled -or $job.ResultB.Cancelled); LogFile = $S.Log.FilePath
     }
     $S.Log.Info("Vergleich fertig: $($S.Res.Rows.Count) Pfade"); $S.Log.Dispose()
@@ -436,11 +475,12 @@ $ui.btnExport.Add_Click({
         $dlg = New-Object Microsoft.Win32.SaveFileDialog
         $dlg.Filter = 'Excel-Arbeitsmappe (*.xlsx)|*.xlsx|HTML-Bericht (*.html)|*.html|CSV, Semikolon (*.csv)|*.csv'
         $dlg.FileName = 'NTFSPermissionsAnalyzer-{0:yyyyMMdd-HHmm}' -f (Get-Date)
-        # Standardziel: Unterordner export\ neben dem Werkzeug (wird mit dem Werkzeugordner entfernt)
-        $exportDir = Join-Path $toolRoot 'export'
+        # Startordner: zuletzt gewaehlter Exportordner, sonst Dokumente\NTFS-PA (nie der Programmordner)
+        $exportDir = Get-ExportDir
         if (-not (Test-Path -LiteralPath $exportDir)) { [void](New-Item -ItemType Directory -Path $exportDir) }
         $dlg.InitialDirectory = $exportDir
         if ($dlg.ShowDialog($win)) {
+            Set-ExportDir ([IO.Path]::GetDirectoryName($dlg.FileName))
             if ((Get-Mode) -eq 'XY') { Export-NPAReport -PrincipalCompare $S.Pc -Path $dlg.FileName }
             else { Export-NPAReport -Result $S.Res -Effective $S.Eff -Path $dlg.FileName -ExplicitOnly:([bool]$ui.chkExplicit.IsChecked) }
             Add-UiLog "Exportiert: $($dlg.FileName)"; Set-Status "Exportiert: $($dlg.FileName)"
@@ -465,6 +505,8 @@ $ui.txtSearch.Add_TextChanged({ $S.FilterAt = (Get-Date).AddMilliseconds(400) })
 $ui.cmbFilter.Add_SelectionChanged({ Update-Tree })
 $ui.cmbMode.Add_SelectionChanged({ try { Set-Mode } catch { Show-Error $_.Exception.Message } })
 $ui.chkExplicit.Add_Click({ Update-Tree })
+$ui.chkLocalEq.Add_Click({ try { if ($ui.chkLocalEq.IsChecked) { $ui.chkLocalHide.IsChecked = $false }; Update-LocalFilter } catch { Show-Error $_.Exception.Message } })
+$ui.chkLocalHide.Add_Click({ try { if ($ui.chkLocalHide.IsChecked) { $ui.chkLocalEq.IsChecked = $false }; Update-LocalFilter } catch { Show-Error $_.Exception.Message } })
 $ui.treeA.Add_SelectedItemChanged({ param($treeSource, $selArgs) try { Show-Details $selArgs.NewValue } catch { Show-Error $_.Exception.Message } })
 $ui.treeB.Add_SelectedItemChanged({ param($treeSource, $selArgs) try { Show-Details $selArgs.NewValue } catch { Show-Error $_.Exception.Message } })
 $win.Add_Closing({
@@ -480,6 +522,7 @@ $ui.chkFiles.IsChecked = [bool]$IncludeFiles; $ui.txtPrincipal.Text = $Principal
 foreach ($item in $ui.cmbMode.Items) { if ($item.Tag -eq $Mode) { $ui.cmbMode.SelectedItem = $item } }
 Set-Mode
 foreach ($item in $ui.cmbFilter.Items) { if ($item.Tag -eq $Filter) { $ui.cmbFilter.SelectedItem = $item } }
+$ui.chkLocalEq.IsChecked = $LocalAccounts -eq 'Equate'; $ui.chkLocalHide.IsChecked = $LocalAccounts -eq 'Hide'
 if ($Snapshot) { $win.WindowStartupLocation = 'Manual'; $win.Left = -20000; $win.Top = 0; $win.ShowInTaskbar = $false }
 if ($PathA -and ($PathB -or $Mode -eq 'XY')) { $win.Add_ContentRendered({ Start-Scan }) }
 [void]$win.ShowDialog()
