@@ -1,0 +1,84 @@
+[
+ {
+  "version": "1.0.0",
+  "date": "2026-12-02",
+  "new": [
+   {
+    "de": [
+     "Erste Version",
+     "Rechtevergleich für Windows-Freigaben und NTFS-Berechtigungen"
+    ],
+    "en": [
+     "First version",
+     "permission comparison for Windows shares and NTFS permissions"
+    ]
+   }
+  ]
+ },
+ {
+  "version": "1.0.1",
+  "date": "2026-12-08",
+  "improved": [
+   {
+    "de": [
+     "X/Y-Vergleich",
+     "zeigt auch NTFS-Unterschiede hinter einer gleichen Freigabe, Legende passend zum Vergleich"
+    ],
+    "en": [
+     "X/Y comparison",
+     "also shows NTFS differences behind an identical share, legend matches the comparison"
+    ]
+   }
+  ],
+  "fixed": [
+   {
+    "de": [
+     "Konsolenausgabe",
+     "ohne Sonderzeichen"
+    ],
+    "en": [
+     "Console output",
+     "without special characters"
+    ]
+   }
+  ]
+ },
+ {
+  "version": "1.1.0",
+  "date": "2026-12-09",
+  "new": [
+   {
+    "de": [
+     "Filter für lokale Konten",
+     "beim Vergleich zweier Server lokale Konten gleichsetzen oder ausblenden"
+    ],
+    "en": [
+     "Local accounts filter",
+     "when comparing two servers, treat local accounts as equal or hide them"
+    ]
+   }
+  ],
+  "improved": [
+   {
+    "de": [
+     "Fenstergröße",
+     "passt sich dem Bildschirm an"
+    ],
+    "en": [
+     "Window size",
+     "adapts to the screen"
+    ]
+   },
+   {
+    "de": [
+     "Exporte",
+     "standardmäßig unter Dokumente\\NTFS-PA, danach im zuletzt gewählten Ordner"
+    ],
+    "en": [
+     "Exports",
+     "by default under Documents\\NTFS-PA, then in the last chosen folder"
+    ]
+   }
+  ]
+ }
+]
