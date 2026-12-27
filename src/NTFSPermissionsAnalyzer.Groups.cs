@@ -98,7 +98,7 @@ namespace NTFSPermissionsAnalyzer
             var res = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             IntPtr buf, resume = IntPtr.Zero; int read, total;
             int rc = NativeNet.NetLocalGroupEnum(server, 0, out buf, -1, out read, out total, ref resume);
-            if (rc != 0) { errors.Add("Lokale Gruppen von " + (server ?? "diesem PC") + " nicht lesbar: " + new System.ComponentModel.Win32Exception(rc).Message + " (" + rc + ")"); return res; }
+            if (rc != 0) { errors.Add(Lang.T("Lokale Gruppen von ") + (server ?? Lang.T("diesem PC")) + Lang.T(" nicht lesbar: ") + new System.ComponentModel.Win32Exception(rc).Message + " (" + rc + ")"); return res; }
             var names = new List<string>();
             try { for (int i = 0; i < read; i++) names.Add(Marshal.PtrToStringUni(Marshal.ReadIntPtr(buf, i * IntPtr.Size))); }
             finally { NativeNet.NetApiBufferFree(buf); }
@@ -110,7 +110,7 @@ namespace NTFSPermissionsAnalyzer
                 var members = new List<string>();
                 IntPtr mb, mres = IntPtr.Zero; int mr, mt;
                 int mrc = NativeNet.NetLocalGroupGetMembers(server, g, 0, out mb, -1, out mr, out mt, ref mres);
-                if (mrc != 0) { errors.Add("Mitglieder von " + g + " nicht lesbar (" + mrc + ")"); continue; }
+                if (mrc != 0) { errors.Add(Lang.T("Mitglieder von ") + g + Lang.T(" nicht lesbar (") + mrc + ")"); continue; }
                 try
                 {
                     for (int i = 0; i < mr; i++)
@@ -144,7 +144,7 @@ namespace NTFSPermissionsAnalyzer
             _ldapPrefix = string.IsNullOrEmpty(domainOrDc) ? "LDAP://" : "LDAP://" + domainOrDc + "/";
         }
 
-        public string Description { get { return _useAd ? "Active Directory (" + _ldapPrefix + ") + lokale Gruppen" : "lokale Konten und Gruppen"; } }
+        public string Description { get { return _useAd ? Lang.T("Active Directory (") + _ldapPrefix + Lang.T(") + lokale Gruppen") : Lang.T("lokale Konten und Gruppen"); } }
 
         public DirPrincipal Find(string nameOrSid)
         {
@@ -162,7 +162,7 @@ namespace NTFSPermissionsAnalyzer
                 int use;
                 string name = Accounts.SidToName(null, sid, out use);
                 p = new DirPrincipal { Sid = sid, Name = name ?? sid, Kind = Accounts.KindFromUse(use), Unresolved = name == null };
-                if (name == null) p.Note = "verwaiste/unaufloesbare SID";
+                if (name == null) p.Note = Lang.T("verwaiste/unauflösbare SID");
             }
             _cache[sid] = p;
             return p;
@@ -194,7 +194,7 @@ namespace NTFSPermissionsAnalyzer
                     {
                         string gs = DnToSid(dn.ToString());
                         if (gs != null) p.MemberOf.Add(gs);
-                        else Errors.Add("Gruppe nicht lesbar: " + dn);
+                        else Errors.Add(Lang.T("Gruppe nicht lesbar: ") + dn);
                     }
                     return p;
                 }
@@ -202,7 +202,7 @@ namespace NTFSPermissionsAnalyzer
             catch (Exception ex)
             {
                 // Nicht im AD (z. B. lokale Konten oder Well-known ohne FSP-Objekt) -> Fallback ueber LookupAccountSid
-                if (!(ex is COMException)) Errors.Add("AD-Abfrage " + sid + ": " + ex.Message);
+                if (!(ex is COMException)) Errors.Add(Lang.T("AD-Abfrage ") + sid + ": " + ex.Message);
                 return null;
             }
         }
@@ -312,7 +312,7 @@ namespace NTFSPermissionsAnalyzer
             string cur = sid;
             while (cur != null && seen.Add(cur) && Sids.TryGetValue(cur, out m))
             {
-                parts.Insert(0, m.Name + (m.Reason == "primaere Gruppe" ? " (primaer)" : m.Reason == "implizit" ? " (implizit)" : m.Reason == "lokale Gruppe" ? " (lokal)" : ""));
+                parts.Insert(0, m.Name + (m.Reason == "primäre Gruppe" ? Lang.T(" (primär)") : m.Reason == "implizit" ? Lang.T(" (implizit)") : m.Reason == "lokale Gruppe" ? Lang.T(" (lokal)") : ""));
                 cur = m.Via;
             }
             return string.Join(" -> ", parts.ToArray());
@@ -341,7 +341,7 @@ namespace NTFSPermissionsAnalyzer
         {
             var t = new TokenInfo { Principal = p, Server = server };
             var queue = new Queue<string>();
-            Add(t, p, null, "gewaehlt", 0);
+            Add(t, p, null, "gewählt", 0);
             queue.Enqueue(p.Sid);
 
             bool isAccount = p.Kind == PrincipalKind.User || p.Kind == PrincipalKind.Computer;
@@ -383,7 +383,7 @@ namespace NTFSPermissionsAnalyzer
                 var cp = dir.Get(cur);
                 var curM = t.Sids[cur];
                 var parents = new List<KeyValuePair<string, string>>();
-                if (!string.IsNullOrEmpty(cp.PrimaryGroupSid)) parents.Add(new KeyValuePair<string, string>(cp.PrimaryGroupSid, "primaere Gruppe"));
+                if (!string.IsNullOrEmpty(cp.PrimaryGroupSid)) parents.Add(new KeyValuePair<string, string>(cp.PrimaryGroupSid, "primäre Gruppe"));
                 foreach (var g in cp.MemberOf) parents.Add(new KeyValuePair<string, string>(g, "Mitglied"));
 
                 foreach (var kv in parents)
@@ -400,7 +400,7 @@ namespace NTFSPermissionsAnalyzer
                     }
                     var gp = dir.Get(kv.Key);
                     Add(t, gp, cur, kv.Value, curM.Depth + 1);
-                    if (gp.Unresolved) t.Warnings.Add("Gruppe nicht aufloesbar: " + kv.Key + " (Mitgliedschaft von " + curM.Name + ")");
+                    if (gp.Unresolved) t.Warnings.Add(Lang.T("Gruppe nicht auflösbar: ") + kv.Key + Lang.T(" (Mitgliedschaft von ") + curM.Name + ")");
                     queue.Enqueue(kv.Key);
                 }
             }
@@ -468,8 +468,8 @@ namespace NTFSPermissionsAnalyzer
         public int ShareGranted = -1;    // -1 = keine Freigabeinfo
         public int NetGranted = -1;      // NTFS ∩ Freigabe
 
-        public string GrantedText { get { return Readable ? (Granted == 0 ? "kein Zugriff" : Rights.ToText(Granted)) : "nicht lesbar"; } }
-        public string NetText { get { return NetGranted < 0 ? "" : NetGranted == 0 ? "kein Zugriff" : Rights.ToText(NetGranted); } }
+        public string GrantedText { get { return Readable ? (Granted == 0 ? Lang.T("kein Zugriff") : Rights.ToText(Granted)) : Lang.T("nicht lesbar"); } }
+        public string NetText { get { return NetGranted < 0 ? "" : NetGranted == 0 ? Lang.T("kein Zugriff") : Rights.ToText(NetGranted); } }
         public string LostText { get { return Lost == 0 ? "" : Rights.ToText(Lost); } }
     }
 
@@ -518,7 +518,7 @@ namespace NTFSPermissionsAnalyzer
             var r = new EffectiveEntry { RelPath = e.RelPath };
             if (e.Acl == null) return r;
             r.Readable = true;
-            if (e.Acl.NullDacl) { r.Granted = 0x1F01FF; r.Sources.Add("keine DACL: Vollzugriff fuer jeden"); return r; }
+            if (e.Acl.NullDacl) { r.Granted = 0x1F01FF; r.Sources.Add(Lang.T("keine DACL: Vollzugriff für jeden")); return r; }
 
             bool ownerRightsAce = false;
             foreach (var a in e.Acl.Aces)
@@ -530,19 +530,19 @@ namespace NTFSPermissionsAnalyzer
                 if (a.Kind == AceKind.Allow)
                 {
                     int add = mask & ~r.Granted & ~r.Denied;
-                    if (add != 0) { r.Granted |= add; r.Sources.Add("Zulassen " + Rights.ToText(add) + " ueber " + tok.PathTo(a.Sid) + " (" + a.Origin + ")"); }
+                    if (add != 0) { r.Granted |= add; r.Sources.Add(Lang.T("Zulassen ") + Rights.ToText(add) + Lang.T(" über ") + tok.PathTo(a.Sid) + " (" + a.Origin + ")"); }
                 }
                 else
                 {
                     int deny = mask & ~r.Granted & ~r.Denied;
-                    if (deny != 0) { r.Denied |= deny; r.Sources.Add("Verweigern " + Rights.ToText(deny) + " ueber " + tok.PathTo(a.Sid) + " (" + a.Origin + ")"); }
+                    if (deny != 0) { r.Denied |= deny; r.Sources.Add(Lang.T("Verweigern ") + Rights.ToText(deny) + Lang.T(" über ") + tok.PathTo(a.Sid) + " (" + a.Origin + ")"); }
                 }
             }
             // Besitzer duerfen implizit Rechte lesen und aendern (ausser ein OWNER RIGHTS-ACE regelt das)
             if (!ownerRightsAce && e.Acl.OwnerSid != null && tok.Contains(e.Acl.OwnerSid))
             {
                 int add = (ReadControl | WriteDac) & ~r.Granted;
-                if (add != 0) { r.Granted |= add; r.Sources.Add("Besitzer: Berechtigungen lesen/aendern (implizit)"); }
+                if (add != 0) { r.Granted |= add; r.Sources.Add(Lang.T("Besitzer: Berechtigungen lesen/ändern (implizit)")); }
             }
             return r;
         }
@@ -578,7 +578,7 @@ namespace NTFSPermissionsAnalyzer
                 string parent = i < 0 ? "" : e.RelPath.Substring(0, i);
                 EffectiveEntry pe, ce = res[e.RelPath];
                 if (!res.TryGetValue(parent, out pe) || !pe.Readable) continue;
-                if (!ce.Readable) { ce.LossReason = "ACL nicht lesbar"; continue; }
+                if (!ce.Readable) { ce.LossReason = Lang.T("ACL nicht lesbar"); continue; }
                 int lost = pe.Granted & ~ce.Granted & ~Synchronize;
                 if (lost == 0) continue;
                 ce.Lost = lost;
@@ -590,16 +590,16 @@ namespace NTFSPermissionsAnalyzer
         /// <summary>Grund, warum Rechte (lost) hier fehlen: Deny-ACE vor Vererbungsbruch vor fehlendem ACE.</summary>
         public static string Reason(ScanEntry e, EffectiveEntry ee, int lost, TokenInfo tok)
         {
-            if (e.Acl == null) return "ACL nicht lesbar";
+            if (e.Acl == null) return Lang.T("ACL nicht lesbar");
             if ((ee.Denied & lost) != 0)
             {
                 foreach (var a in e.Acl.Aces)
                     if (a.Kind == AceKind.Deny && (a.Propagation & PropagationFlags.InheritOnly) == 0 && tok.Contains(a.Sid) && (MapGeneric(a.Mask) & lost) != 0)
-                        return "Deny-ACE: " + a.Who + " " + a.RightsText + " (" + a.Origin + "), wirkt ueber " + tok.PathTo(a.Sid);
+                        return "Deny-ACE: " + a.Who + " " + a.RightsText + " (" + a.Origin + Lang.T("), wirkt über ") + tok.PathTo(a.Sid);
                 return "Deny-ACE";
             }
-            if (e.Acl.Protected) return "Vererbungsbruch (Vererbung deaktiviert)";
-            return "fehlendes ACE (Recht wird nicht bis hierher vererbt)";
+            if (e.Acl.Protected) return Lang.T("Vererbungsbruch (Vererbung deaktiviert)");
+            return Lang.T("fehlendes ACE (Recht wird nicht bis hierher vererbt)");
         }
 
         /// <summary>Stellt die effektiven Rechte von A und B gegenueber und begruendet Abweichungen.</summary>
@@ -618,8 +618,8 @@ namespace NTFSPermissionsAnalyzer
                     int gb = er.B.NetGranted >= 0 ? er.B.NetGranted : er.B.Granted;
                     int onlyA = ga & ~gb & ~Synchronize, onlyB = gb & ~ga & ~Synchronize;
                     var parts = new List<string>();
-                    if (onlyA != 0) parts.Add("B fehlt " + Rights.ToText(onlyA) + ": " + WhyMissing(b, eb, r.RelPath, onlyA, tb));
-                    if (onlyB != 0) parts.Add("A fehlt " + Rights.ToText(onlyB) + ": " + WhyMissing(a, ea, r.RelPath, onlyB, ta));
+                    if (onlyA != 0) parts.Add(Lang.T("B fehlt ") + Rights.ToText(onlyA) + ": " + WhyMissing(b, eb, r.RelPath, onlyA, tb));
+                    if (onlyB != 0) parts.Add(Lang.T("A fehlt ") + Rights.ToText(onlyB) + ": " + WhyMissing(a, ea, r.RelPath, onlyB, ta));
                     er.Difference = string.Join(" | ", parts.ToArray());
                 }
                 list.Add(er);
@@ -650,11 +650,11 @@ namespace NTFSPermissionsAnalyzer
                     r.OnlyX = gx & ~gy & ~Synchronize;
                     r.OnlyY = gy & ~gx & ~Synchronize;
                     var parts = new List<string>();
-                    if (r.OnlyX != 0) parts.Add("Y fehlt " + Rights.ToText(r.OnlyX) + ": " + WhyMissing(scan, ey, k, r.OnlyX, ty));
-                    if (r.OnlyY != 0) parts.Add("X fehlt " + Rights.ToText(r.OnlyY) + ": " + WhyMissing(scan, ex, k, r.OnlyY, tx));
+                    if (r.OnlyX != 0) parts.Add(Lang.T("Y fehlt ") + Rights.ToText(r.OnlyX) + ": " + WhyMissing(scan, ey, k, r.OnlyX, ty));
+                    if (r.OnlyY != 0) parts.Add(Lang.T("X fehlt ") + Rights.ToText(r.OnlyY) + ": " + WhyMissing(scan, ex, k, r.OnlyY, tx));
                     r.Difference = string.Join(" | ", parts.ToArray());
                     if (parts.Count == 0 && ((r.X.Granted ^ r.Y.Granted) & ~Synchronize) != 0)
-                        r.NtfsOnly = "nur NTFS verschieden (X " + r.X.GrantedText + ", Y " + r.Y.GrantedText + "), ueber die Freigabe gleich";
+                        r.NtfsOnly = Lang.T("nur NTFS verschieden (X ") + r.X.GrantedText + ", Y " + r.Y.GrantedText + Lang.T("), über die Freigabe gleich");
                 }
                 list.Add(r);
             }
@@ -669,9 +669,9 @@ namespace NTFSPermissionsAnalyzer
         {
             ScanEntry e;
             EffectiveEntry ee;
-            if (!scan.Entries.TryGetValue(rel, out e) || !eff.TryGetValue(rel, out ee)) return "nicht vorhanden";
-            if (ee.NetGranted >= 0 && (ee.Granted & missing) == missing) return "Freigaberechte begrenzen";
-            if (e.Acl == null) return "ACL nicht lesbar";
+            if (!scan.Entries.TryGetValue(rel, out e) || !eff.TryGetValue(rel, out ee)) return Lang.T("nicht vorhanden");
+            if (ee.NetGranted >= 0 && (ee.Granted & missing) == missing) return Lang.T("Freigaberechte begrenzen");
+            if (e.Acl == null) return Lang.T("ACL nicht lesbar");
             if ((ee.Denied & missing) != 0 || ((ee.Lost & missing) != 0)) return Reason(e, ee, missing, tok);
 
             // Ging das Recht schon weiter oben verloren? Dann dorthin verweisen.
@@ -682,13 +682,13 @@ namespace NTFSPermissionsAnalyzer
                 cur = i < 0 ? "" : cur.Substring(0, i);
                 EffectiveEntry pe;
                 if (!eff.TryGetValue(cur, out pe) || !pe.Readable) break;
-                if ((pe.Lost & missing) != 0) return "Folge von " + (cur.Length == 0 ? @"\" : @"\" + cur) + ": " + pe.LossReason;
+                if ((pe.Lost & missing) != 0) return Lang.T("Folge von ") + (cur.Length == 0 ? @"\" : @"\" + cur) + ": " + pe.LossReason;
             }
-            if (e.Acl.Protected && rel.Length > 0) return "Vererbungsbruch (Vererbung deaktiviert)";   // an der Scanwurzel kein Bruch "innerhalb"
+            if (e.Acl.Protected && rel.Length > 0) return Lang.T("Vererbungsbruch (Vererbung deaktiviert)");   // an der Scanwurzel kein Bruch "innerhalb"
             foreach (var a in e.Acl.Aces)
                 if (a.Kind == AceKind.Allow && (a.Propagation & PropagationFlags.InheritOnly) == 0 && tok.Contains(a.Sid))
-                    return "ACEs gewaehren hier nur " + (ee.Granted == 0 ? "nichts" : Rights.ToText(ee.Granted));
-            return "kein ACE fuer diesen Principal";
+                    return Lang.T("ACEs gewähren hier nur ") + (ee.Granted == 0 ? Lang.T("nichts") : Rights.ToText(ee.Granted));
+            return Lang.T("kein ACE für diesen Principal");
         }
     }
 }

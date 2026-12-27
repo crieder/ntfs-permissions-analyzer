@@ -7,9 +7,9 @@
 .DESCRIPTION
     Scannt Pfad A und Pfad B rekursiv (parallel, nur lesend) und vergleicht pro relativem Pfad:
       - Ordner/Dateien nur in A oder nur in B
-      - ACE-Unterschiede (Identitaet, Zulassen/Verweigern, Rechte, Vererbungs-/Weitergabe-Flags, geerbt/explizit)
+      - ACE-Unterschiede (Identität, Zulassen/Verweigern, Rechte, Vererbungs-/Weitergabe-Flags, geerbt/explizit)
       - Owner und Schalter "Vererbung deaktiviert"
-    Lange Pfade (> 260 Zeichen) werden ueber \\?\UNC\ gelesen. Zugriffsfehler werden geloggt, der Scan laeuft weiter.
+    Lange Pfade (> 260 Zeichen) werden über \\?\UNC\ gelesen. Zugriffsfehler werden geloggt, der Scan läuft weiter.
     Strg+C bricht den Scan sauber ab.
 
 .PARAMETER PathA / PathB
@@ -21,7 +21,7 @@
 .PARAMETER ExplicitOnly
     Pfade ausblenden, deren Abweichungen nur aus geerbten ACEs bestehen.
 .PARAMETER LokaleKontenGleich
-    Lokale Konten beider Server gleichsetzen: feste Konten (RID bis 999) ueber die RID, eigene lokale Konten ueber den Namen.
+    Lokale Konten beider Server gleichsetzen: feste Konten (RID bis 999) über die RID, eigene lokale Konten über den Namen.
 .PARAMETER LokaleKontenAus
     BUILTIN- und maschinenlokale Konten (ACEs und Owner) nicht vergleichen.
 .PARAMETER Csv
@@ -29,16 +29,20 @@
 .PARAMETER LogFile
     Logdatei (Standard: %TEMP%\NTFSPermissionsAnalyzer-<Zeit>.log).
 .PARAMETER Principal
-    User oder Gruppe (DOMAENE\name, name oder SID): zeigt Gruppenpfade und effektive Rechte fuer A und B.
+    Benutzer oder Gruppe (DOMÄNE\name, name oder SID): zeigt Gruppenpfade und effektive Rechte für A und B.
 .PARAMETER MockDirectory
-    JSON-Datei mit Test-Konten statt AD (z. B. tests\mock-directory.json).
+    JSON-Datei mit Test-Konten statt AD (Beispiel im GitHub-Repository: tests\mock-directory.json).
 .PARAMETER Domain
-    Domaene oder DC fuer die LDAP-Abfrage (Standard: Domaene dieses PCs).
+    Domäne oder DC für die LDAP-Abfrage (Standard: Domäne dieses PCs).
 .PARAMETER AllPaths
-    Effektive Rechte fuer alle Pfade zeigen (Standard: nur Verluste und A/B-Unterschiede).
+    Effektive Rechte für alle Pfade zeigen (Standard: nur Verluste und A/B-Unterschiede).
+
+.PARAMETER Language
+    Sprache der Ausgabe und der Spaltennamen im Export: Auto (Systemsprache, Standard), de oder en.
+    Skripte, die den Export weiterverarbeiten, sollten die Sprache fest angeben.
 
 .PARAMETER Path / PrincipalX / PrincipalY
-    X/Y-Modus: effektive Rechte zweier User/Gruppen im selben Pfad nebeneinander, Unterschiede mit Grund und Gruppenpfad.
+    X/Y-Modus: effektive Rechte zweier Benutzer/Gruppen im selben Pfad nebeneinander, Unterschiede mit Grund und Gruppenpfad.
 .PARAMETER Export
     Export nach .xlsx, .html oder .csv (Format aus der Endung), in beiden Modi.
 
@@ -68,55 +72,57 @@ param(
     [string] $Principal,
     [string] $MockDirectory,
     [string] $Domain,
-    [switch] $AllPaths
+    [switch] $AllPaths,
+    [ValidateSet('Auto', 'de', 'en')] [string] $Language = 'Auto'
 )
 
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'src\NTFSPermissionsAnalyzer.psm1') -Force
+Set-NPALanguage $Language
 
 # ===================================================== X/Y-Modus: zwei Principals im selben Pfad
 if ($PSCmdlet.ParameterSetName -eq 'XY') {
     $scan = Invoke-NPAScan -Path $Path -MaxDepth $MaxDepth -IncludeFiles:$IncludeFiles -LogFile $LogFile
-    if ($null -eq $scan) { Write-Warning 'Abgebrochen.'; exit 2 }
+    if ($null -eq $scan) { Write-Warning (T 'Abgebrochen.'); exit 2 }
     $dir = New-NPADirectory -MockFile $MockDirectory -Domain $Domain
     $pc = Invoke-NPAPrincipalCompare -Scan $scan -PrincipalX $PrincipalX -PrincipalY $PrincipalY -Directory $dir -MockFile $MockDirectory
     Write-Host ''
-    Write-Host ("Pfad: {0}  ({1} Eintraege, {2} Fehler, {3:0.0} s) - Quelle: {4}" -f $scan.RootDisplay, $scan.Entries.Count, $scan.ErrorCount, $scan.Duration.TotalSeconds, $dir.Description)
-    if ($scan.Cancelled) { Write-Warning 'Scan wurde abgebrochen - Ergebnis ist unvollstaendig.' }
+    Write-Host ((T 'Pfad: {0}  ({1} Einträge, {2} Fehler, {3:0.0} s) - Quelle: {4}') -f $scan.RootDisplay, $scan.Entries.Count, $scan.ErrorCount, $scan.Duration.TotalSeconds, $dir.Description)
+    if ($scan.Cancelled) { Write-Warning (T 'Scan wurde abgebrochen - Ergebnis ist unvollständig.') }
     foreach ($side in 'X', 'Y') {
         $tok = $pc."Token$side"
         Write-Host ''
         Write-Host "=== $side = $($pc."Principal$side".Name) ($($pc."Principal$side".Kind))" -ForegroundColor Green
-        foreach ($m in $tok.Ordered()) { Write-Host ("  {0}{1}" -f $tok.PathTo($m.Sid), $(if ($m.Unresolved) { '  [unaufloesbar]' } else { '' })) }
-        foreach ($cy in $tok.Cycles) { Write-Host "  Zirkelbezug: $cy" -ForegroundColor Red }
+        foreach ($m in $tok.Ordered()) { Write-Host ("  {0}{1}" -f $tok.PathTo($m.Sid), $(if ($m.Unresolved) { (T '  [unauflösbar]') } else { '' })) }
+        foreach ($cy in $tok.Cycles) { Write-Host "$(T '  Zirkelbezug: ')$cy" -ForegroundColor Red }
     }
     if ($pc.Share -and -not $pc.Share.Error) {
-        Write-Host ("Freigabe {0}: X {1} | Y {2}. Effektiv ueber Netzwerk = Schnittmenge aus NTFS und Freigabe." -f $pc.Share.Share,
+        Write-Host ((T 'Freigabe {0}: X {1} | Y {2}. Effektiv über Netzwerk = Schnittmenge aus NTFS und Freigabe.') -f $pc.Share.Share,
             [NTFSPermissionsAnalyzer.Rights]::ToText([NTFSPermissionsAnalyzer.EffectiveRights]::EvaluateShare($pc.Share, $pc.TokenX)),
             [NTFSPermissionsAnalyzer.Rights]::ToText([NTFSPermissionsAnalyzer.EffectiveRights]::EvaluateShare($pc.Share, $pc.TokenY)))
     }
-    elseif ($pc.Share) { Write-Host "Freigabe: $($pc.Share.Error)" -ForegroundColor Yellow }
+    elseif ($pc.Share) { Write-Host "$(T 'Freigabe: ')$($pc.Share.Error)" -ForegroundColor Yellow }
     Write-Host ''
-    Write-Host '=== Effektive Rechte X / Y' -ForegroundColor Green
+    Write-Host (T '=== Effektive Rechte X / Y') -ForegroundColor Green
     $rep = @($pc | ConvertTo-NPAPrincipalReport -ChangesOnly:(-not $AllPaths))
     foreach ($l in $rep) {
         $col = if ($l.VerlustX -or $l.VerlustY) { 'Red' } elseif ($l.UnterschiedXY) { 'Yellow' } else { 'Gray' }
         Write-Host ("{0}{1}" -f $l.Pfad, $(if ($l.Vererbung) { "  [$($l.Vererbung)]" })) -ForegroundColor $col
-        Write-Host "   X: $($l.RechteX)$(if ($l.NetzX) { " | Netz: $($l.NetzX)" })"
-        if ($l.VerlustX) { Write-Host "      Verlust: $($l.VerlustX) - Grund: $($l.GrundX)" -ForegroundColor Red }
-        Write-Host "   Y: $($l.RechteY)$(if ($l.NetzY) { " | Netz: $($l.NetzY)" })"
-        if ($l.VerlustY) { Write-Host "      Verlust: $($l.VerlustY) - Grund: $($l.GrundY)" -ForegroundColor Red }
+        Write-Host "   X: $($l.RechteX)$(if ($l.NetzX) { "$(T ' | Netz: ')$($l.NetzX)" })"
+        if ($l.VerlustX) { Write-Host "$(T '      Verlust: ')$($l.VerlustX)$(T ' - Grund: ')$($l.GrundX)" -ForegroundColor Red }
+        Write-Host "   Y: $($l.RechteY)$(if ($l.NetzY) { "$(T ' | Netz: ')$($l.NetzY)" })"
+        if ($l.VerlustY) { Write-Host "$(T '      Verlust: ')$($l.VerlustY)$(T ' - Grund: ')$($l.GrundY)" -ForegroundColor Red }
         if ($l.UnterschiedXY) {
             Write-Host "   X/Y: $($l.UnterschiedXY)" -ForegroundColor Yellow
             $row = $pc.Rows | Where-Object { $_.DisplayPath -eq $l.Pfad } | Select-Object -First 1
-            foreach ($side in 'X', 'Y') { foreach ($s in $row.$side.Sources) { Write-Host "      $side Quelle: $s" -ForegroundColor DarkGray } }
+            foreach ($side in 'X', 'Y') { foreach ($s in $row.$side.Sources) { Write-Host "      $side$(T ' Quelle: ')$s" -ForegroundColor DarkGray } }
         }
         elseif ($l.NurNtfs) { Write-Host "   X/Y: $($l.NurNtfs)" -ForegroundColor DarkYellow }
     }
     $nDiff = @($pc.Rows | Where-Object { $_.Difference }).Count
     $nNtfs = @($pc.Rows | Where-Object { $_.NtfsOnly }).Count
     Write-Host ''
-    Write-Host "Unterschiedlich: $nDiff von $($pc.Rows.Count) Pfaden$(if ($nNtfs) { " (dazu nur NTFS verschieden, ueber die Freigabe gleich: $nNtfs)" })"
+    Write-Host "$(T 'Unterschiedlich: ')$nDiff$(T ' von ')$($pc.Rows.Count)$(T ' Pfaden')$(if ($nNtfs) { " ($(T 'dazu nur NTFS verschieden, über die Freigabe gleich:') $nNtfs)" })"
     if ($Export) { Export-NPAReport -PrincipalCompare $pc -Path $Export; Write-Host "Export: $((Resolve-Path $Export).Path)" }
     Write-Host "Log: $LogFile"
     if ($scan.Cancelled -or $scan.ErrorCount) { exit 2 }
@@ -124,24 +130,24 @@ if ($PSCmdlet.ParameterSetName -eq 'XY') {
     exit 0
 }
 
-if ($LokaleKontenGleich -and $LokaleKontenAus) { Write-Warning '-LokaleKontenGleich und -LokaleKontenAus schliessen sich aus.'; exit 2 }
+if ($LokaleKontenGleich -and $LokaleKontenAus) { Write-Warning (T '-LokaleKontenGleich und -LokaleKontenAus schließen sich aus.'); exit 2 }
 $lm = if ($LokaleKontenGleich) { 'Equate' } elseif ($LokaleKontenAus) { 'Hide' } else { 'Off' }
 $res = Invoke-NPACompare -PathA $PathA -PathB $PathB -MaxDepth $MaxDepth -IncludeFiles:$IncludeFiles -LocalAccounts $lm -LogFile $LogFile
-if ($null -eq $res.Rows) { Write-Warning 'Abgebrochen.'; exit 2 }
+if ($null -eq $res.Rows) { Write-Warning (T 'Abgebrochen.'); exit 2 }
 
 # --- Zusammenfassung
 $stat = $res.Rows | Group-Object { $_.StatusText } -NoElement
 $inhOnly = @($res.Rows | Where-Object { $_.OnlyInheritedDiffs }).Count
 Write-Host ''
-Write-Host ("A: {0}  ({1} Eintraege, {2} Fehler, {3} versch. ACLs, {4:0.0} s)" -f $res.A.RootDisplay, $res.A.Entries.Count, $res.A.ErrorCount, $res.A.UniqueAcls, $res.A.Duration.TotalSeconds)
-Write-Host ("B: {0}  ({1} Eintraege, {2} Fehler, {3} versch. ACLs, {4:0.0} s)" -f $res.B.RootDisplay, $res.B.Entries.Count, $res.B.ErrorCount, $res.B.UniqueAcls, $res.B.Duration.TotalSeconds)
-Write-Host ('Status: ' + (($stat | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', ') + "  (davon nur geerbte Abweichungen: $inhOnly)")
+Write-Host ((T 'A: {0}  ({1} Einträge, {2} Fehler, {3} versch. ACLs, {4:0.0} s)') -f $res.A.RootDisplay, $res.A.Entries.Count, $res.A.ErrorCount, $res.A.UniqueAcls, $res.A.Duration.TotalSeconds)
+Write-Host ((T 'B: {0}  ({1} Einträge, {2} Fehler, {3} versch. ACLs, {4:0.0} s)') -f $res.B.RootDisplay, $res.B.Entries.Count, $res.B.ErrorCount, $res.B.UniqueAcls, $res.B.Duration.TotalSeconds)
+Write-Host ('Status: ' + (($stat | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', ') + "  ($(T 'davon nur geerbte Abweichungen:') $inhOnly)")
 if ($lm -ne 'Off') { Write-Host "Filter: $(Get-NPALocalModeText $res)" }
-if ($res.Cancelled) { Write-Warning 'Scan wurde abgebrochen - Ergebnis ist unvollstaendig.' }
+if ($res.Cancelled) { Write-Warning (T 'Scan wurde abgebrochen - Ergebnis ist unvollständig.') }
 
 # --- Abweichungen
 $report = @($res | ConvertTo-NPAReport -ExplicitOnly:$ExplicitOnly)
-$colors = @{ 'abweichend' = 'Yellow'; 'nur in A' = 'Cyan'; 'nur in B' = 'Magenta'; 'Fehler' = 'Red' }
+$colors = @{ (T 'abweichend') = 'Yellow'; (T 'nur in A') = 'Cyan'; (T 'nur in B') = 'Magenta'; (T 'Fehler') = 'Red' }
 $last = $null
 foreach ($l in $report) {
     if ($l.Pfad -ne $last) {
@@ -164,67 +170,67 @@ $orph = @(foreach ($s in @($res.A, $res.B)) {
 })
 if ($orph.Count) {
     Write-Host ''
-    Write-Host "Verwaiste/unaufloesbare SIDs: $($orph.Count)" -ForegroundColor Red
-    $orph | Sort-Object Seite, Pfad | Format-Table -AutoSize | Out-String | Write-Host
+    Write-Host "$(T 'Verwaiste/unauflösbare SIDs: ')$($orph.Count)" -ForegroundColor Red
+    $orph | Sort-Object Seite, Pfad | ConvertTo-NPALocalized | Format-Table -AutoSize | Out-String | Write-Host
 }
 
 if ($Csv) {
     $all = @($res | ConvertTo-NPAReport -ExplicitOnly:$ExplicitOnly -IncludeIdentical)
-    $all | Export-Csv -Path $Csv -Delimiter ';' -NoTypeInformation -Encoding UTF8
-    Write-Host "CSV: $((Resolve-Path $Csv).Path) ($($all.Count) Zeilen)"
+    $all | Export-NPACsv -Path $Csv
+    Write-Host "CSV: $((Resolve-Path $Csv).Path) ($($all.Count) $(T 'Zeilen'))"
 }
 # --- Stufe 2: Gruppenaufloesung und effektive Rechte
 if ($Principal) {
     $dir = New-NPADirectory -MockFile $MockDirectory -Domain $Domain
     $eff = Invoke-NPAEffective -Result $res -Principal $Principal -Directory $dir -MockFile $MockDirectory
     Write-Host ''
-    Write-Host "=== Gruppenaufloesung: $($eff.Principal.Name) ($($eff.Principal.Kind), $($eff.Principal.Sid)) - Quelle: $($dir.Description)" -ForegroundColor Green
+    Write-Host "$(T '=== Gruppenauflösung: ')$($eff.Principal.Name) ($($eff.Principal.Kind), $($eff.Principal.Sid)) $(T '- Quelle:') $($dir.Description)" -ForegroundColor Green
     foreach ($m in $eff.TokenA.Ordered()) {
-        $flag = if ($m.Unresolved) { '  [unaufloesbar]' } else { '' }
+        $flag = if ($m.Unresolved) { (T '  [unauflösbar]') } else { '' }
         Write-Host ("  {0}{1}" -f $eff.TokenA.PathTo($m.Sid), $flag)
     }
-    foreach ($c in $eff.TokenA.Cycles) { Write-Host "  Zirkelbezug: $c" -ForegroundColor Red }
-    foreach ($w in $eff.TokenA.Warnings) { Write-Host "  Hinweis: $w" -ForegroundColor Yellow }
+    foreach ($c in $eff.TokenA.Cycles) { Write-Host "$(T '  Zirkelbezug: ')$c" -ForegroundColor Red }
+    foreach ($w in $eff.TokenA.Warnings) { Write-Host "$(T '  Hinweis: ')$w" -ForegroundColor Yellow }
     if ($res.A.Server -ne $res.B.Server) {
         $lb = @($eff.TokenB.Sids.Values | Where-Object Reason -eq 'lokale Gruppe' | ForEach-Object Name) -join ', '
-        Write-Host "  (Oben: Gruppen auf Server A. Lokale Gruppen auf Server B: $(if ($lb) { $lb } else { 'keine' }))"
+        Write-Host "  ($(T 'Oben: Gruppen auf Server A. Lokale Gruppen auf Server B:') $(if ($lb) { $lb } else { (T 'keine') }))"
     }
-    if ($dir -is [NTFSPermissionsAnalyzer.WindowsDirectory]) { foreach ($e in $dir.Errors) { Write-Host "  Verzeichnisfehler: $e" -ForegroundColor Yellow } }
+    if ($dir -is [NTFSPermissionsAnalyzer.WindowsDirectory]) { foreach ($e in $dir.Errors) { Write-Host "$(T '  Verzeichnisfehler: ')$e" -ForegroundColor Yellow } }
 
     foreach ($side in 'A', 'B') {
         $sh = $eff."Share$side"
-        if (-not $sh) { Write-Host "Freigabe ${side}: keine (lokaler Pfad) - effektiv = NTFS"; continue }
-        if ($sh.Error) { Write-Host "Freigabe ${side}: $($sh.Error)" -ForegroundColor Yellow; continue }
+        if (-not $sh) { Write-Host "$(T 'Freigabe ')${side}$(T ': keine (lokaler Pfad) - effektiv = NTFS')"; continue }
+        if ($sh.Error) { Write-Host "$(T 'Freigabe ')${side}: $($sh.Error)" -ForegroundColor Yellow; continue }
         $tok = $eff."Token$side"
         $sm = [NTFSPermissionsAnalyzer.EffectiveRights]::EvaluateShare($sh, $tok)
-        $txt = if ($sm) { [NTFSPermissionsAnalyzer.Rights]::ToText($sm) } else { 'kein Zugriff' }
-        Write-Host "Freigabe ${side} ($($sh.Share)): $(($sh.Aces | ForEach-Object { "$($_.Name) $(if ($_.Deny) {'Verweigern'} else {'Zulassen'}) $($_.Right)" }) -join ', ') -> fuer $($eff.Principal.Name): $txt. Effektiv ueber Netzwerk = Schnittmenge aus NTFS und Freigabe."
+        $txt = if ($sm) { [NTFSPermissionsAnalyzer.Rights]::ToText($sm) } else { (T 'kein Zugriff') }
+        Write-Host "$(T 'Freigabe ')${side} ($($sh.Share)): $(($sh.Aces | ForEach-Object { "$($_.Name) $(if ($_.Deny) {(T 'Verweigern')} else {(T 'Zulassen')}) $($_.Right)" }) -join ', ')$(T ' -> für ')$($eff.Principal.Name): $txt$(T '. Effektiv über Netzwerk = Schnittmenge aus NTFS und Freigabe.')"
     }
 
     Write-Host ''
-    Write-Host '=== Effektive Rechte' -ForegroundColor Green
+    Write-Host (T '=== Effektive Rechte') -ForegroundColor Green
     $er = @($eff | ConvertTo-NPAEffectiveReport -ChangesOnly:(-not $AllPaths))
     foreach ($l in $er) {
         $col = if ($l.VerlustA -or $l.VerlustB) { 'Red' } elseif ($l.UnterschiedAB) { 'Yellow' } else { 'Gray' }
         Write-Host $l.Pfad -ForegroundColor $col
-        $na = if ($l.NetzA) { " | Netz: $($l.NetzA)" } else { '' }
-        $nb = if ($l.NetzB) { " | Netz: $($l.NetzB)" } else { '' }
+        $na = if ($l.NetzA) { "$(T ' | Netz: ')$($l.NetzA)" } else { '' }
+        $nb = if ($l.NetzB) { "$(T ' | Netz: ')$($l.NetzB)" } else { '' }
         Write-Host "   A: $($l.RechteA)$na"
-        if ($l.VerlustA) { Write-Host "      Verlust: $($l.VerlustA) - Grund: $($l.GrundA)" -ForegroundColor Red }
+        if ($l.VerlustA) { Write-Host "$(T '      Verlust: ')$($l.VerlustA)$(T ' - Grund: ')$($l.GrundA)" -ForegroundColor Red }
         Write-Host "   B: $($l.RechteB)$nb"
-        if ($l.VerlustB) { Write-Host "      Verlust: $($l.VerlustB) - Grund: $($l.GrundB)" -ForegroundColor Red }
+        if ($l.VerlustB) { Write-Host "$(T '      Verlust: ')$($l.VerlustB)$(T ' - Grund: ')$($l.GrundB)" -ForegroundColor Red }
         if ($l.UnterschiedAB) { Write-Host "   A/B: $($l.UnterschiedAB)" -ForegroundColor Yellow }
         # Herkunft der Rechte (welches ACE ueber welchen Gruppenpfad)
         foreach ($side in 'A', 'B') {
             $row = $eff.Rows | Where-Object { $_.DisplayPath -eq $l.Pfad } | Select-Object -First 1
             $ee = $row.$side
-            if ($ee -and ($l."Verlust$side" -or $l.UnterschiedAB)) { foreach ($s in $ee.Sources) { Write-Host "      $side Quelle: $s" -ForegroundColor DarkGray } }
+            if ($ee -and ($l."Verlust$side" -or $l.UnterschiedAB)) { foreach ($s in $ee.Sources) { Write-Host "      $side$(T ' Quelle: ')$s" -ForegroundColor DarkGray } }
         }
     }
     if ($Csv) {
         $effCsv = [IO.Path]::ChangeExtension($Csv, $null).TrimEnd('.') + '-effektiv.csv'
-        $eff | ConvertTo-NPAEffectiveReport | Export-Csv -Path $effCsv -Delimiter ';' -NoTypeInformation -Encoding UTF8
-        Write-Host "CSV effektive Rechte: $((Resolve-Path $effCsv).Path)"
+        $eff | ConvertTo-NPAEffectiveReport | Export-NPACsv -Path $effCsv
+        Write-Host "$(T 'CSV effektive Rechte: ')$((Resolve-Path $effCsv).Path)"
     }
 }
 

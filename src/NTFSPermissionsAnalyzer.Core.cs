@@ -91,7 +91,7 @@ namespace NTFSPermissionsAnalyzer
         /// <summary>Wandelt einen UNC- oder lokalen Pfad in die \\?\-Form fuer lange Pfade um.</summary>
         public static string ToLong(string path)
         {
-            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Pfad ist leer.");
+            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException(Lang.T("Pfad ist leer."));
             path = path.Trim();
             if (path.StartsWith(@"\\?\")) return TrimEnd(path);
             if (path.StartsWith(@"\\")) return TrimEnd(@"\\?\UNC\" + path.Substring(2));
@@ -154,7 +154,7 @@ namespace NTFSPermissionsAnalyzer
         }
         public void Info(string m) { Write("INFO", m); }
         public void Warn(string m) { Write("WARN", m); }
-        public void Error(string m) { Write("FEHLER", m); }
+        public void Error(string m) { Write(Lang.T("FEHLER"), m); }
         public void Dispose() { lock (_lock) { _w.Dispose(); } }
     }
 
@@ -175,10 +175,10 @@ namespace NTFSPermissionsAnalyzer
         public string CmpSid;            // Vergleichsidentitaet (Filter "Lokale Konten gleichsetzen"), null = Sid
         public bool Ignored;             // vom Filter "Lokale Konten ausblenden" aus dem Vergleich genommen
 
-        public string KindText { get { return Kind == AceKind.Allow ? "Zulassen" : Kind == AceKind.Deny ? "Verweigern" : "Sonstig"; } }
+        public string KindText { get { return Kind == AceKind.Allow ? Lang.T("Zulassen") : Kind == AceKind.Deny ? Lang.T("Verweigern") : Lang.T("Sonstig"); } }
         public string RightsText { get { return Rights.ToText(Mask); } }
         public string AppliesTo { get { return Rights.AppliesTo(Inheritance, Propagation); } }
-        public string Origin { get { return IsInherited ? "geerbt" : "explizit"; } }
+        public string Origin { get { return IsInherited ? Lang.T("geerbt") : Lang.T("explizit"); } }
         public string Who { get { return string.IsNullOrEmpty(Name) ? Sid : Name; } }
 
         /// <summary>Vergleichsschluessel: alle relevanten Eigenschaften.</summary>
@@ -264,8 +264,8 @@ namespace NTFSPermissionsAnalyzer
             get
             {
                 if (Acl == null) return "";
-                if (Acl.Protected) return "Vererbung deaktiviert";
-                if (Acl.ExplicitCount > 0) return "explizite ACEs";
+                if (Acl.Protected) return Lang.T("Vererbung deaktiviert");
+                if (Acl.ExplicitCount > 0) return Lang.T("explizite ACEs");
                 return "";
             }
         }
@@ -293,7 +293,7 @@ namespace NTFSPermissionsAnalyzer
             bool generic = (unchecked((uint)mask) & 0xF0000000u) != 0;
             string s = ((FileSystemRights)MapGeneric(mask)).ToString();
             if (s != "Synchronize") s = s.Replace(", Synchronize", "");
-            return generic ? s + " (generisch)" : s;
+            return generic ? s + Lang.T(" (generisch)") : s;
         }
 
         /// <summary>Generische Bits auf Dateirechte abbilden (GENERIC_MAPPING fuer Dateien).</summary>
@@ -316,10 +316,10 @@ namespace NTFSPermissionsAnalyzer
             bool io = (prop & PropagationFlags.InheritOnly) != 0;
             bool np = (prop & PropagationFlags.NoPropagateInherit) != 0;
             string s;
-            if (!ci && !oi) s = "nur dieses Objekt";
-            else if (io) s = ci && oi ? "nur Unterordner und Dateien" : ci ? "nur Unterordner" : "nur Dateien";
-            else s = ci && oi ? "Ordner, Unterordner und Dateien" : ci ? "Ordner und Unterordner" : "Ordner und Dateien";
-            return np ? s + " (nur eine Ebene)" : s;
+            if (!ci && !oi) s = Lang.T("nur dieses Objekt");
+            else if (io) s = ci && oi ? Lang.T("nur Unterordner und Dateien") : ci ? Lang.T("nur Unterordner") : Lang.T("nur Dateien");
+            else s = ci && oi ? Lang.T("Ordner, Unterordner und Dateien") : ci ? Lang.T("Ordner und Unterordner") : Lang.T("Ordner und Dateien");
+            return np ? s + Lang.T(" (nur eine Ebene)") : s;
         }
     }
 
@@ -356,7 +356,7 @@ namespace NTFSPermissionsAnalyzer
             var r = new ResolvedSid { Sid = sid };
             SecurityIdentifier si;
             try { si = new SecurityIdentifier(sid); }
-            catch { r.Name = sid; r.Unresolved = true; r.Note = "ungueltige SID"; return r; }
+            catch { r.Name = sid; r.Unresolved = true; r.Note = Lang.T("ungültige SID"); return r; }
             var bin = new byte[si.BinaryLength];
             si.GetBinaryForm(bin, 0);
             var name = new StringBuilder(256); var dom = new StringBuilder(256);
@@ -365,13 +365,13 @@ namespace NTFSPermissionsAnalyzer
             {
                 r.Type = use >= 0 && use < UseNames.Length ? UseNames[use] : use.ToString();
                 r.Name = dom.Length > 0 ? dom + @"\" + name : name.ToString();
-                if (use == 6 || use == 8) { r.Unresolved = true; r.Note = "geloeschtes/unbekanntes Konto"; r.Name = sid; }
+                if (use == 6 || use == 8) { r.Unresolved = true; r.Note = Lang.T("gelöschtes/unbekanntes Konto"); r.Name = sid; }
                 return r;
             }
             int err = Marshal.GetLastWin32Error();
             r.Name = sid;
             r.Unresolved = true;
-            r.Note = err == 1332 ? "verwaiste SID (nicht zuordenbar)" : "nicht aufloesbar: " + new System.ComponentModel.Win32Exception(err).Message;
+            r.Note = err == 1332 ? Lang.T("verwaiste SID (nicht zuordenbar)") : Lang.T("nicht auflösbar: ") + new System.ComponentModel.Win32Exception(err).Message;
             return r;
         }
 
@@ -494,15 +494,15 @@ namespace NTFSPermissionsAnalyzer
             res.Root = LongPath.ToLong(root);
             res.RootDisplay = LongPath.Display(res.Root);
             res.Server = LongPath.ServerOf(root);
-            if (Log != null) Log.Info("Scan " + Label + " startet: " + res.RootDisplay + " (Tiefe " + (MaxDepth < 0 ? "unbegrenzt" : MaxDepth.ToString()) + ", Dateien " + (IncludeFiles ? "ja" : "nein") + ")");
+            if (Log != null) Log.Info(Lang.T("Scan ") + Label + Lang.T(" startet: ") + res.RootDisplay + Lang.T(" (Tiefe ") + (MaxDepth < 0 ? Lang.T("unbegrenzt") : MaxDepth.ToString()) + Lang.T(", Dateien ") + (IncludeFiles ? Lang.T("ja") : Lang.T("nein")) + ")");
 
             uint attr = Native.GetFileAttributesW(res.Root);
             if (attr == 0xFFFFFFFF || (attr & Native.FILE_ATTRIBUTE_DIRECTORY) == 0)
             {
                 int err = Marshal.GetLastWin32Error();
-                var e0 = new ScanEntry { RelPath = "", FullPath = res.Root, IsDirectory = true, Error = attr == 0xFFFFFFFF ? Win32Text(err) : "kein Ordner" };
+                var e0 = new ScanEntry { RelPath = "", FullPath = res.Root, IsDirectory = true, Error = attr == 0xFFFFFFFF ? Win32Text(err) : Lang.T("kein Ordner") };
                 res.Entries[""] = e0; res.ErrorCount = 1; _errors = 1;
-                if (Log != null) Log.Error(Label + " Wurzel nicht lesbar: " + res.RootDisplay + " - " + e0.Error);
+                if (Log != null) Log.Error(Label + Lang.T(" Wurzel nicht lesbar: ") + res.RootDisplay + " - " + e0.Error);
                 return res;
             }
 
@@ -525,9 +525,9 @@ namespace NTFSPermissionsAnalyzer
                 if (enumErr != null)
                 {
                     ScanEntry pe;
-                    if (res.Entries.TryGetValue(p.Rel, out pe) && pe.Error == null) pe.Error = "Inhalt nicht lesbar: " + enumErr;
+                    if (res.Entries.TryGetValue(p.Rel, out pe) && pe.Error == null) pe.Error = Lang.T("Inhalt nicht lesbar: ") + enumErr;
                     Interlocked.Increment(ref _errors);
-                    if (Log != null) Log.Error(Label + " Auflisten fehlgeschlagen: " + LongPath.Display(p.Full) + " - " + enumErr);
+                    if (Log != null) Log.Error(Label + Lang.T(" Auflisten fehlgeschlagen: ") + LongPath.Display(p.Full) + " - " + enumErr);
                     continue;
                 }
                 // Sortiert, damit Ausgabe und Vergleich stabil sind; rueckwaerts auf den Stapel = Vorwaertsreihenfolge
@@ -547,14 +547,14 @@ namespace NTFSPermissionsAnalyzer
                     res.Entries[e.RelPath] = e;
                     Interlocked.Increment(ref _count);
                     if (isDir && !e.IsReparsePoint) stack.Push(new Pending { Full = e.FullPath, Rel = e.RelPath, Depth = e.Depth });
-                    else if (e.IsReparsePoint && Log != null) Log.Info(Label + " Verknuepfung nicht verfolgt: " + LongPath.Display(e.FullPath));
+                    else if (e.IsReparsePoint && Log != null) Log.Info(Label + Lang.T(" Verknüpfung nicht verfolgt: ") + LongPath.Display(e.FullPath));
                 }
             }
             sw.Stop();
             res.Duration = sw.Elapsed;
             res.ErrorCount = _errors;
             res.UniqueAcls = _aclCache.Count;
-            if (Log != null) Log.Info("Scan " + Label + (res.Cancelled ? " abgebrochen" : " fertig") + ": " + res.Entries.Count + " Eintraege, " + _errors + " Fehler, " + _aclCache.Count + " verschiedene ACLs, " + sw.Elapsed.TotalSeconds.ToString("0.0") + " s");
+            if (Log != null) Log.Info(Lang.T("Scan ") + Label + (res.Cancelled ? Lang.T(" abgebrochen") : Lang.T(" fertig")) + ": " + res.Entries.Count + Lang.T(" Einträge, ") + _errors + Lang.T(" Fehler, ") + _aclCache.Count + Lang.T(" verschiedene ACLs, ") + sw.Elapsed.TotalSeconds.ToString("0.0") + " s");
             return res;
         }
 
@@ -589,7 +589,7 @@ namespace NTFSPermissionsAnalyzer
                 Native.OWNER_SECURITY_INFORMATION | Native.DACL_SECURITY_INFORMATION, out owner, out group, out dacl, out sacl, out sd);
             if (rc != 0)
             {
-                e.Error = "ACL nicht lesbar: " + Win32Text((int)rc);
+                e.Error = Lang.T("ACL nicht lesbar: ") + Win32Text((int)rc);
                 Interlocked.Increment(ref _errors);
                 if (Log != null) Log.Error(Label + " " + e.Error + " - " + LongPath.Display(e.FullPath));
                 return;
@@ -600,7 +600,7 @@ namespace NTFSPermissionsAnalyzer
                 if (!Native.ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1,
                     Native.OWNER_SECURITY_INFORMATION | Native.DACL_SECURITY_INFORMATION, out str, out len))
                 {
-                    e.Error = "SDDL-Umwandlung fehlgeschlagen: " + Win32Text(Marshal.GetLastWin32Error());
+                    e.Error = Lang.T("SDDL-Umwandlung fehlgeschlagen: ") + Win32Text(Marshal.GetLastWin32Error());
                     Interlocked.Increment(ref _errors);
                     return;
                 }
@@ -648,11 +648,11 @@ namespace NTFSPermissionsAnalyzer
             {
                 switch (Status)
                 {
-                    case DiffStatus.Identical: return "identisch";
-                    case DiffStatus.Different: return "abweichend";
-                    case DiffStatus.OnlyA: return "nur in A";
-                    case DiffStatus.OnlyB: return "nur in B";
-                    default: return "Fehler";
+                    case DiffStatus.Identical: return Lang.T("identisch");
+                    case DiffStatus.Different: return Lang.T("abweichend");
+                    case DiffStatus.OnlyA: return Lang.T("nur in A");
+                    case DiffStatus.OnlyB: return Lang.T("nur in B");
+                    default: return Lang.T("Fehler");
                 }
             }
         }
@@ -697,21 +697,21 @@ namespace NTFSPermissionsAnalyzer
                 var any = ea ?? eb;
                 r.IsDirectory = any.IsDirectory;
                 r.Depth = any.Depth;
-                if (ea == null) { r.Status = DiffStatus.OnlyB; r.Diffs.Add(new DiffItem { Category = "Existenz", Side = "B", Detail = "nur in B vorhanden" }); }
-                else if (eb == null) { r.Status = DiffStatus.OnlyA; r.Diffs.Add(new DiffItem { Category = "Existenz", Side = "A", Detail = "nur in A vorhanden" }); }
+                if (ea == null) { r.Status = DiffStatus.OnlyB; r.Diffs.Add(new DiffItem { Category = Lang.T("Existenz"), Side = "B", Detail = Lang.T("nur in B vorhanden") }); }
+                else if (eb == null) { r.Status = DiffStatus.OnlyA; r.Diffs.Add(new DiffItem { Category = Lang.T("Existenz"), Side = "A", Detail = Lang.T("nur in A vorhanden") }); }
                 else if (ea.Acl == null || eb.Acl == null)
                 {
                     r.Status = DiffStatus.Error;
-                    if (ea.Error != null) r.Diffs.Add(new DiffItem { Category = "Fehler", Side = "A", Detail = ea.Error });
-                    if (eb.Error != null) r.Diffs.Add(new DiffItem { Category = "Fehler", Side = "B", Detail = eb.Error });
+                    if (ea.Error != null) r.Diffs.Add(new DiffItem { Category = Lang.T("Fehler"), Side = "A", Detail = ea.Error });
+                    if (eb.Error != null) r.Diffs.Add(new DiffItem { Category = Lang.T("Fehler"), Side = "B", Detail = eb.Error });
                 }
                 else
                 {
                     CompareAcl(ea.Acl, eb.Acl, r.Diffs);
-                    if (ea.IsDirectory != eb.IsDirectory) r.Diffs.Add(new DiffItem { Category = "Existenz", Side = "A/B", Detail = "A ist " + (ea.IsDirectory ? "Ordner" : "Datei") + ", B ist " + (eb.IsDirectory ? "Ordner" : "Datei") });
+                    if (ea.IsDirectory != eb.IsDirectory) r.Diffs.Add(new DiffItem { Category = Lang.T("Existenz"), Side = "A/B", Detail = Lang.T("A ist ") + (ea.IsDirectory ? Lang.T("Ordner") : Lang.T("Datei")) + Lang.T(", B ist ") + (eb.IsDirectory ? Lang.T("Ordner") : Lang.T("Datei")) });
                     // Teilfehler (z. B. Inhalt nicht lesbar) zusaetzlich zeigen
-                    if (ea.Error != null) r.Diffs.Add(new DiffItem { Category = "Fehler", Side = "A", Detail = ea.Error });
-                    if (eb.Error != null) r.Diffs.Add(new DiffItem { Category = "Fehler", Side = "B", Detail = eb.Error });
+                    if (ea.Error != null) r.Diffs.Add(new DiffItem { Category = Lang.T("Fehler"), Side = "A", Detail = ea.Error });
+                    if (eb.Error != null) r.Diffs.Add(new DiffItem { Category = Lang.T("Fehler"), Side = "B", Detail = eb.Error });
                     r.Status = r.Diffs.Count == 0 ? DiffStatus.Identical : DiffStatus.Different;
                 }
                 rows.Add(r);
@@ -741,9 +741,9 @@ namespace NTFSPermissionsAnalyzer
             if (!(a.OwnerIgnored && b.OwnerIgnored) && !string.Equals(a.OwnerCmp ?? a.OwnerSid, b.OwnerCmp ?? b.OwnerSid, StringComparison.OrdinalIgnoreCase))
                 diffs.Add(new DiffItem { Category = "Owner", Side = "A/B", Detail = "Owner A: " + a.OwnerDisplay + " | B: " + b.OwnerDisplay });
             if (a.Protected != b.Protected)
-                diffs.Add(new DiffItem { Category = "Vererbung", Side = a.Protected ? "A" : "B", Detail = "Vererbung deaktiviert nur in " + (a.Protected ? "A" : "B") });
+                diffs.Add(new DiffItem { Category = Lang.T("Vererbung"), Side = a.Protected ? "A" : "B", Detail = Lang.T("Vererbung deaktiviert nur in ") + (a.Protected ? "A" : "B") });
             if (a.NullDacl != b.NullDacl)
-                diffs.Add(new DiffItem { Category = "ACE", Side = a.NullDacl ? "A" : "B", Detail = "keine DACL (Vollzugriff fuer jeden) nur in " + (a.NullDacl ? "A" : "B") });
+                diffs.Add(new DiffItem { Category = "ACE", Side = a.NullDacl ? "A" : "B", Detail = Lang.T("keine DACL (Vollzugriff für jeden) nur in ") + (a.NullDacl ? "A" : "B") });
 
             // ACEs als Multimenge vergleichen (Reihenfolge wird ignoriert)
             var onlyA = Subtract(a.Aces, b.Aces);
@@ -757,20 +757,20 @@ namespace NTFSPermissionsAnalyzer
                 if (j < 0) continue;
                 var y = onlyB[j];
                 var parts = new List<string>();
-                if (x.Mask != y.Mask) parts.Add("Rechte A: " + x.RightsText + " | B: " + y.RightsText);
-                if (x.Inheritance != y.Inheritance || x.Propagation != y.Propagation) parts.Add("Gilt fuer A: " + x.AppliesTo + " | B: " + y.AppliesTo);
-                if (x.IsInherited != y.IsInherited) parts.Add("Herkunft A: " + x.Origin + " | B: " + y.Origin);
+                if (x.Mask != y.Mask) parts.Add(Lang.T("Rechte A: ") + x.RightsText + " | B: " + y.RightsText);
+                if (x.Inheritance != y.Inheritance || x.Propagation != y.Propagation) parts.Add(Lang.T("Gilt für A: ") + x.AppliesTo + " | B: " + y.AppliesTo);
+                if (x.IsInherited != y.IsInherited) parts.Add(Lang.T("Herkunft A: ") + x.Origin + " | B: " + y.Origin);
                 diffs.Add(new DiffItem
                 {
                     Category = "ACE", Side = "A/B",
                     Detail = x.KindText + " " + x.Who + ": " + string.Join("; ", parts.ToArray())
-                             + (x.IsInherited && y.IsInherited ? " (geerbt)" : ""),
+                             + (x.IsInherited && y.IsInherited ? Lang.T(" (geerbt)") : ""),
                     InheritedOnly = x.IsInherited && y.IsInherited
                 });
                 onlyA.RemoveAt(i); onlyB.RemoveAt(j);
             }
-            foreach (var x in onlyA) diffs.Add(new DiffItem { Category = "ACE", Side = "A", Detail = "nur in A: " + x, InheritedOnly = x.IsInherited });
-            foreach (var y in onlyB) diffs.Add(new DiffItem { Category = "ACE", Side = "B", Detail = "nur in B: " + y, InheritedOnly = y.IsInherited });
+            foreach (var x in onlyA) diffs.Add(new DiffItem { Category = "ACE", Side = "A", Detail = Lang.T("nur in A: ") + x, InheritedOnly = x.IsInherited });
+            foreach (var y in onlyB) diffs.Add(new DiffItem { Category = "ACE", Side = "B", Detail = Lang.T("nur in B: ") + y, InheritedOnly = y.IsInherited });
         }
 
         static List<AceInfo> Subtract(List<AceInfo> from, List<AceInfo> other)
@@ -818,7 +818,7 @@ namespace NTFSPermissionsAnalyzer
         readonly CancellationTokenSource _cts = new CancellationTokenSource();
         public Task<List<CompareRow>> Task;
         public ScanResult ResultA, ResultB;
-        public volatile string Phase = "bereit";
+        public volatile string Phase = Lang.T("bereit");
         public LocalAccountMode LocalMode;
 
         public void Start(string pathA, string pathB, int maxDepth, bool includeFiles, Logger log)
@@ -827,16 +827,16 @@ namespace NTFSPermissionsAnalyzer
             var ct = _cts.Token;
             Task = System.Threading.Tasks.Task.Factory.StartNew(delegate
             {
-                Phase = "Scan";
+                Phase = Lang.T("Scan");
                 var ta = System.Threading.Tasks.Task.Factory.StartNew(delegate { return ScannerA.Scan(pathA, ct); }, TaskCreationOptions.LongRunning);
                 var tb = System.Threading.Tasks.Task.Factory.StartNew(delegate { return ScannerB.Scan(pathB, ct); }, TaskCreationOptions.LongRunning);
                 ResultA = ta.Result; ResultB = tb.Result;
-                Phase = "Namen aufloesen";
+                Phase = Lang.T("Namen auflösen");
                 Resolver.ResolveAll(ResultA);
                 Resolver.ResolveAll(ResultB);
-                Phase = "Vergleich";
+                Phase = Lang.T("Vergleich");
                 var rows = TreeComparer.Compare(ResultA, ResultB, LocalMode);
-                Phase = "fertig";
+                Phase = Lang.T("fertig");
                 return rows;
             }, TaskCreationOptions.LongRunning);
         }

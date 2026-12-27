@@ -35,7 +35,7 @@ Erwartet:
 - `\Projekte\Alpha`: `Rechte A: Modify | B: Read`
 - `\Projekte\Beta`: `Vererbung deaktiviert nur in B`, die vorher geerbten ACEs als `Herkunft A: geerbt | B: explizit`
 - `\Archiv`: Verweigern-ACE nur in A, verwaiste SID `S-1-5-21-1111111111-…-4711` nur in B
-- Block „Verwaiste/unaufloesbare SIDs“: die absichtlich verwaiste SID `…-4711` sowie die SIDs der Mock-Domäne CORP (Stufe 2). Ohne Mock kennt Windows sie nicht, mit `-MockDirectory` erhalten sie Namen.
+- Block „Verwaiste/unauflösbare SIDs“: die absichtlich verwaiste SID `…-4711` sowie die SIDs der Mock-Domäne CORP (Stufe 2). Ohne Mock kennt Windows sie nicht, mit `-MockDirectory` erhalten sie Namen.
 - der lange Pfad unter `\Lang\…` erscheint ohne Fehler
 - Exitcode 1 (Abweichungen gefunden)
 

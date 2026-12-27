@@ -22,7 +22,7 @@ Mock-Aufbau: `max` ist Mitglied von `GrpA` (primäre Gruppe `Domain Users`), `Gr
 Erwartet im Abschnitt **Gruppenauflösung**:
 
 - `CORP\max -> CORP\GrpA -> CORP\GrpB -> CORP\Projekt-RW`
-- `CORP\max -> CORP\Domain Users (primaer) -> VORDEFINIERT\Benutzer (lokal)`
+- `CORP\max -> CORP\Domain Users (primär) -> VORDEFINIERT\Benutzer (lokal)`
 - `Jeder`, `Authentifizierte Benutzer`, `NETZWERK` als `(implizit)`
 - rot: `Zirkelbezug: CORP\max -> CORP\GrpA -> CORP\GrpB -> CORP\GrpA`
 
@@ -33,8 +33,8 @@ Erwartet bei den **effektiven Rechten** (rot = Rechteverlust gegenüber dem Elte
 
 | Pfad | Ergebnis |
 |---|---|
-| `\Projekte` | A: Modify, B: ReadAndExecute. Grund: „ACEs gewaehren hier nur ReadAndExecute“. Quelle über `… -> Projekt-RW` |
-| `\Projekte\Alpha\Doku` | A verliert `Write`. Grund: `Deny-ACE: CORP\GrpB Write …, wirkt ueber CORP\max -> CORP\GrpA -> CORP\GrpB` |
+| `\Projekte` | A: Modify, B: ReadAndExecute. Grund: „ACEs gewähren hier nur ReadAndExecute“. Quelle über `… -> Projekt-RW` |
+| `\Projekte\Alpha\Doku` | A verliert `Write`. Grund: `Deny-ACE: CORP\GrpB Write …, wirkt über CORP\max -> CORP\GrpA -> CORP\GrpB` |
 | `\Projekte\Beta` | B verliert alles. Grund: `Vererbungsbruch (Vererbung deaktiviert)` |
 | `\Projekte\Beta\Intern` | B: `Folge von \Projekte\Beta: Vererbungsbruch …` |
 | `\Archiv\2024` | A verliert `Delete`. Grund: `fehlendes ACE` (das Projekt-RW-ACE in `\Archiv` gilt nur für diesen Ordner) |
@@ -51,7 +51,7 @@ sonst nur lokale Konten. Die lokalen Gruppen liest es immer vom Fileserver des j
 .\NTFSPermissionsAnalyzer-Cli.ps1 -PathA $env:TEMP\NTFSPermissionsAnalyzer-Test\A -PathB $env:TEMP\NTFSPermissionsAnalyzer-Test\B -Principal $env:USERNAME -MaxDepth 1
 ```
 
-Erwartet: Ihr Konto mit `Jeder`, `Authentifizierte Benutzer`, `NETZWERK` (implizit) und Ihren lokalen Gruppen.
+Erwartet: Dein Konto mit `Jeder`, `Authentifizierte Benutzer`, `NETZWERK` (implizit) und Deinen lokalen Gruppen.
 
 Freigaberechte echt testen (liest `Get-SmbShareAccess`, ändert nichts):
 
@@ -62,7 +62,7 @@ Freigaberechte echt testen (liest `Get-SmbShareAccess`, ändert nichts):
 Erwartet: Freigabe A `\\localhost\C$` (Administratoren, Sicherungs-Operatoren, INTERACTIVE). Für `VORDEFINIERT\Benutzer`
 steht dort „kein Zugriff“, deshalb Netz A = kein Zugriff, Grund „Freigaberechte begrenzen“.
 
-Mit AD in einer Domäne: `-Principal DOMAENE\user` und bei Bedarf `-Domain dc01.firma.local`.
+Mit AD in einer Domäne: `-Principal DOMÄNE\user` und bei Bedarf `-Domain dc01.firma.local`.
 
 ## Gemessen (Entwickler-PC ohne Domäne, 2026-12-02)
 

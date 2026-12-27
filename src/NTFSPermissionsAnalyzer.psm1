@@ -21,8 +21,51 @@ if (-not ('NTFSPermissionsAnalyzer.GroupResolver' -as [type])) {
                  'System.Runtime.InteropServices', 'System.Threading', 'System.Threading.Tasks', 'System.Text.Encoding.Extensions',
                  'System.ObjectModel', 'System.Net.Primitives', 'System.Net.NameResolution'
     }
-    $src = 'Core', 'Groups', 'Gui' | ForEach-Object { Join-Path $PSScriptRoot "NTFSPermissionsAnalyzer.$_.cs" }
+    $src = 'Lang', 'Core', 'Groups', 'Gui' | ForEach-Object { Join-Path $PSScriptRoot "NTFSPermissionsAnalyzer.$_.cs" }
     Add-Type -Path $src -ReferencedAssemblies $refs -ErrorAction Stop
+}
+
+# Texte: Deutsch steht im Code, Englisch in lang-en.txt. Vorgabe ist die Systemsprache; GUI und Kommandozeile setzen sie selbst.
+function T([string] $Text) { [NTFSPermissionsAnalyzer.Lang]::T($Text) }
+# Legende: im Englischen klein wie die übrigen Einträge
+function Get-NPALossLabel { if ([NTFSPermissionsAnalyzer.Lang]::English) { (T 'Rechteverlust').ToLowerInvariant() } else { 'Rechteverlust' } }
+
+function Set-NPALanguage {
+    <# .SYNOPSIS Sprache setzen: Auto (Systemsprache, alles ausser Deutsch wird Englisch), de oder en. #>
+    param([ValidateSet('Auto', 'de', 'en')] [string] $Language = 'Auto')
+    [NTFSPermissionsAnalyzer.Lang]::English = if ($Language -eq 'Auto') { (Get-UICulture).TwoLetterISOLanguageName -ne 'de' } else { $Language -eq 'en' }
+}
+
+if (-not [NTFSPermissionsAnalyzer.Lang]::Loaded) {
+    [NTFSPermissionsAnalyzer.Lang]::Load((Join-Path $PSScriptRoot 'lang-en.txt'))
+    Set-NPALanguage
+}
+
+function ConvertTo-NPALocalized {
+    <# .SYNOPSIS Spaltennamen in der gewaehlten Sprache (fuer Konsole und CSV). #>
+    param([Parameter(ValueFromPipeline)] $InputObject)
+    process {
+        if (-not [NTFSPermissionsAnalyzer.Lang]::English) { return $InputObject }
+        $o = [ordered]@{}
+        foreach ($p in $InputObject.PSObject.Properties) { $o[(T $p.Name)] = $p.Value }
+        [pscustomobject]$o
+    }
+}
+
+# Excel liest Zellen mit = + - @ am Anfang als Formel (CSV, HTML), auch nach Leerraum. Namen aus fremden Freigaben
+# bekommen deshalb ein Hochkomma vorangestellt; Zahlen und Wahrheitswerte bleiben unveraendert.
+function Protect-NPACell($Value) { if ($Value -is [string] -and $Value -match '^(\s*[=+\-@]|[\t\r\n])') { "'$Value" } else { $Value } }
+
+function Export-NPACsv {
+    <# .SYNOPSIS Zeilen als CSV schreiben (Semikolon, UTF-8, Spaltennamen in der gewaehlten Sprache, ohne Formeln). #>
+    param([Parameter(Mandatory, ValueFromPipeline)] $InputObject, [Parameter(Mandatory)] [string] $Path)
+    begin { $rows = New-Object Collections.Generic.List[object] }
+    process {
+        $o = [ordered]@{}
+        foreach ($p in $InputObject.PSObject.Properties) { $o[$p.Name] = Protect-NPACell $p.Value }
+        $rows.Add(([pscustomobject]$o | ConvertTo-NPALocalized))
+    }
+    end { $rows | Export-Csv -Path $Path -Delimiter ';' -NoTypeInformation -Encoding UTF8 }
 }
 
 function Invoke-NPACompare {
@@ -46,13 +89,13 @@ function Invoke-NPACompare {
     $job.LocalMode = $LocalAccounts
     $done = $false
     try {
-        $log.Info("Vergleich A=$PathA B=$PathB Lokale Konten=$LocalAccounts")
+        $log.Info("$(T 'Vergleich A=')$PathA B=$PathB$(T ' Lokale Konten=')$LocalAccounts")
         $job.Start($PathA, $PathB, $MaxDepth, [bool]$IncludeFiles, $log)
         # Fortschritt abfragen; Strg+C beendet die Schleife, finally bricht den Scan sauber ab
         while (-not $job.Task.Wait(250)) {
             $n = $job.ScannerA.Count + $job.ScannerB.Count
             $cur = [NTFSPermissionsAnalyzer.LongPath]::Display($job.ScannerA.CurrentPath)
-            Write-Progress -Activity 'NTFS Permissions Analyzer' -Status ("{0}: {1} Eintraege (A {2} / B {3}), Fehler {4}" -f $job.Phase, $n, $job.ScannerA.Count, $job.ScannerB.Count, ($job.ScannerA.Errors + $job.ScannerB.Errors)) -CurrentOperation $cur
+            Write-Progress -Activity 'NTFS Permissions Analyzer' -Status ((T '{0}: {1} Einträge (A {2} / B {3}), Fehler {4}') -f $job.Phase, $n, $job.ScannerA.Count, $job.ScannerB.Count, ($job.ScannerA.Errors + $job.ScannerB.Errors)) -CurrentOperation $cur
         }
         $done = $true
     }
@@ -60,12 +103,12 @@ function Invoke-NPACompare {
         Write-Progress -Activity 'NTFS Permissions Analyzer' -Completed
         if (-not $done) {
             $job.Cancel()
-            $log.Warn('Abbruch durch Benutzer')
+            $log.Warn((T 'Abbruch durch Benutzer'))
             try { [void]$job.Task.Wait(5000) } catch { }
         }
     }
     $rows = $job.Task.Result
-    $log.Info("Vergleich fertig: $($rows.Count) Pfade")
+    $log.Info("$(T 'Vergleich fertig: ')$($rows.Count)$(T ' Pfade')")
     $log.Dispose()
     [pscustomobject]@{
         A         = $job.ResultA
@@ -99,7 +142,7 @@ function ConvertTo-NPAReport {
             if ($ExplicitOnly -and $r.OnlyInheritedDiffs) { continue }
             $base = [ordered]@{
                 Pfad         = $r.DisplayPath
-                Typ          = if ($r.IsDirectory) { 'Ordner' } else { 'Datei' }
+                Typ          = if ($r.IsDirectory) { (T 'Ordner') } else { (T 'Datei') }
                 Tiefe        = $r.Depth
                 Status       = $r.StatusText
                 AenderungA   = if ($r.A) { $r.A.ChangePoint } else { '' }
@@ -116,7 +159,7 @@ function ConvertTo-NPAReport {
                 $o = Copy-NPARow $base
                 $o.Kategorie = $d.Category
                 $o.Seite     = $d.Side
-                $o.NurGeerbt = if ($d.InheritedOnly) { 'ja' } else { 'nein' }
+                $o.NurGeerbt = if ($d.InheritedOnly) { (T 'ja') } else { (T 'nein') }
                 $o.Detail    = $d.Detail
                 [pscustomobject]$o
             }
@@ -143,12 +186,12 @@ function Get-NPAAceTable {
     )
     $key = $RelPath.Trim('\')
     $e = $null
-    if (-not $Scan.Entries.TryGetValue($key, [ref]$e)) { Write-Warning "Pfad nicht im Scan: $RelPath"; return }
-    if (-not $e.Acl) { Write-Warning "Keine ACL: $($e.Error)"; return }
+    if (-not $Scan.Entries.TryGetValue($key, [ref]$e)) { Write-Warning "$(T 'Pfad nicht im Scan: ')$RelPath"; return }
+    if (-not $e.Acl) { Write-Warning "$(T 'Keine ACL: ')$($e.Error)"; return }
     foreach ($a in $e.Acl.Aces) {
         [pscustomobject]@{
             Identitaet = $a.Who
-            Verwaist   = if ($a.Unresolved) { 'ja' } else { '' }
+            Verwaist   = if ($a.Unresolved) { (T 'ja') } else { '' }
             Art        = $a.KindText
             Rechte     = $a.RightsText
             GiltFuer   = $a.AppliesTo
@@ -164,7 +207,7 @@ function New-NPADirectory {
     .SYNOPSIS
         Liefert das Verzeichnis fuer die Gruppenaufloesung.
     .PARAMETER MockFile
-        JSON-Datei mit Test-Konten (siehe tests\mock-directory.json). Dann wird kein AD gefragt.
+        JSON-Datei mit Test-Konten (Beispiel im GitHub-Repository: tests\mock-directory.json). Dann wird kein AD gefragt.
     .PARAMETER Domain
         Optional Domaene oder DC fuer LDAP. Standard: Domaene dieses PCs (falls Mitglied), sonst nur lokale Konten.
     #>
@@ -218,14 +261,14 @@ function Get-NPAShareAccess {
             $info.Aces.Add((New-Object NTFSPermissionsAnalyzer.ShareAce -Property @{ Sid = $sid; Name = $a.AccountName; Deny = ("$($a.AccessControlType)" -eq 'Deny'); Right = "$($a.AccessRight)" }))
         }
     }
-    catch { $info.Error = "Freigaberechte nicht lesbar: $($_.Exception.Message)" }
+    catch { $info.Error = "$(T 'Freigaberechte nicht lesbar: ')$($_.Exception.Message)" }
     $info
 }
 
 function Invoke-NPAEffective {
     <#
     .SYNOPSIS
-        Loest einen User/eine Gruppe auf und berechnet die effektiven Rechte pro Ordner fuer A und B.
+        Loest einen Benutzer/eine Gruppe auf und berechnet die effektiven Rechte pro Ordner fuer A und B.
     .OUTPUTS
         PSCustomObject mit TokenA, TokenB (Gruppenpfade), ShareA, ShareB, Rows (EffectiveRow-Liste).
     #>
@@ -237,7 +280,7 @@ function Invoke-NPAEffective {
         [string] $MockFile
     )
     $p = $Directory.Find($Principal)
-    if (-not $p) { throw "Konto nicht gefunden: $Principal ($($Directory.Description))" }
+    if (-not $p) { throw "$(T 'Konto nicht gefunden: ')$Principal ($($Directory.Description))" }
     Update-NPAAceNames -Scans @($Result.A, $Result.B) -Directory $Directory
     # Pro Seite eigenes Token: lokale Gruppen haengen vom jeweiligen Fileserver ab
     $tokA = [NTFSPermissionsAnalyzer.GroupResolver]::Build($Directory, $p, $Result.A.Server)
@@ -264,12 +307,12 @@ function ConvertTo-NPAEffectiveReport {
             if ($ChangesOnly -and -not ($lostA -or $lostB -or $r.Difference -or -not $r.A -or -not $r.B)) { continue }
             [pscustomobject][ordered]@{
                 Pfad          = $r.DisplayPath
-                Typ           = if ($r.IsDirectory) { 'Ordner' } else { 'Datei' }
-                RechteA       = if ($r.A) { $r.A.GrantedText } else { '(fehlt)' }
+                Typ           = if ($r.IsDirectory) { (T 'Ordner') } else { (T 'Datei') }
+                RechteA       = if ($r.A) { $r.A.GrantedText } else { (T '(fehlt)') }
                 NetzA         = if ($r.A) { $r.A.NetText } else { '' }
                 VerlustA      = $lostA
                 GrundA        = if ($r.A) { $r.A.LossReason } else { '' }
-                RechteB       = if ($r.B) { $r.B.GrantedText } else { '(fehlt)' }
+                RechteB       = if ($r.B) { $r.B.GrantedText } else { (T '(fehlt)') }
                 NetzB         = if ($r.B) { $r.B.NetText } else { '' }
                 VerlustB      = $lostB
                 GrundB        = if ($r.B) { $r.B.LossReason } else { '' }
@@ -288,13 +331,13 @@ function Get-NPAGroupTable {
         [pscustomobject][ordered]@{
             Gruppe     = $m.Name
             SID        = $m.Sid
-            Art        = $m.Reason
+            Art        = T $m.Reason
             Tiefe      = $m.Depth
             Pfad       = $Token.PathTo($m.Sid)
-            Aufloesbar = if ($m.Unresolved) { 'nein' } else { 'ja' }
+            Aufloesbar = if ($m.Unresolved) { (T 'nein') } else { (T 'ja') }
         }
     }
-    foreach ($c in $Token.Cycles) { [pscustomobject][ordered]@{ Gruppe = '(Zirkelbezug)'; SID = ''; Art = 'Zirkel'; Tiefe = ''; Pfad = $c; Aufloesbar = '' } }
+    foreach ($c in $Token.Cycles) { [pscustomobject][ordered]@{ Gruppe = (T '(Zirkelbezug)'); SID = ''; Art = (T 'Zirkel'); Tiefe = ''; Pfad = $c; Aufloesbar = '' } }
 }
 
 function Write-NPAXlsx {
@@ -322,9 +365,9 @@ function Write-NPAXlsx {
         $rows = @($Sheets[$names[$i]])
         $sb = New-Object System.Text.StringBuilder
         [void]$sb.Append("<?xml version=`"1.0`" encoding=`"UTF-8`" standalone=`"yes`"?><worksheet xmlns=`"$ns`"><sheetViews><sheetView workbookViewId=`"0`"><pane ySplit=`"1`" topLeftCell=`"A2`" activePane=`"bottomLeft`" state=`"frozen`"/></sheetView></sheetViews><sheetData>")
-        $props = if ($rows.Count) { @($rows[0].PSObject.Properties.Name) } else { @('(leer)') }
+        $props = if ($rows.Count) { @($rows[0].PSObject.Properties.Name) } else { @((T '(leer)')) }
         [void]$sb.Append('<row>')
-        foreach ($p in $props) { [void]$sb.Append("<c t=`"inlineStr`" s=`"1`"><is><t>$(& $esc $p)</t></is></c>") }
+        foreach ($p in $props) { [void]$sb.Append("<c t=`"inlineStr`" s=`"1`"><is><t>$(& $esc (T $p))</t></is></c>") }
         [void]$sb.Append('</row>')
         foreach ($r in $rows) {
             [void]$sb.Append('<row>')
@@ -396,13 +439,13 @@ function Invoke-NPAScan {
     try {
         $job.Start($Path, $MaxDepth, [bool]$IncludeFiles, $log)
         while (-not $job.Task.Wait(250)) {
-            Write-Progress -Activity 'NTFS Permissions Analyzer' -Status ("Scan: {0} Eintraege, {1} Fehler" -f $job.Scanner.Count, $job.Scanner.Errors) -CurrentOperation ([NTFSPermissionsAnalyzer.LongPath]::Display($job.Scanner.CurrentPath))
+            Write-Progress -Activity 'NTFS Permissions Analyzer' -Status ((T 'Scan: {0} Einträge, {1} Fehler') -f $job.Scanner.Count, $job.Scanner.Errors) -CurrentOperation ([NTFSPermissionsAnalyzer.LongPath]::Display($job.Scanner.CurrentPath))
         }
         $done = $true
     }
     finally {
         Write-Progress -Activity 'NTFS Permissions Analyzer' -Completed
-        if (-not $done) { $job.Cancel(); $log.Warn('Abbruch durch Benutzer'); try { [void]$job.Task.Wait(5000) } catch { } }
+        if (-not $done) { $job.Cancel(); $log.Warn((T 'Abbruch durch Benutzer')); try { [void]$job.Task.Wait(5000) } catch { } }
         $log.Dispose()
     }
     $scan = $job.Task.Result
@@ -425,8 +468,8 @@ function Invoke-NPAPrincipalCompare {
         [Parameter(Mandatory)] $Directory,
         [string] $MockFile
     )
-    $px = $Directory.Find($PrincipalX); if (-not $px) { throw "Konto nicht gefunden: $PrincipalX ($($Directory.Description))" }
-    $py = $Directory.Find($PrincipalY); if (-not $py) { throw "Konto nicht gefunden: $PrincipalY ($($Directory.Description))" }
+    $px = $Directory.Find($PrincipalX); if (-not $px) { throw "$(T 'Konto nicht gefunden: ')$PrincipalX ($($Directory.Description))" }
+    $py = $Directory.Find($PrincipalY); if (-not $py) { throw "$(T 'Konto nicht gefunden: ')$PrincipalY ($($Directory.Description))" }
     Update-NPAAceNames -Scans @($Scan) -Directory $Directory
     $tx = [NTFSPermissionsAnalyzer.GroupResolver]::Build($Directory, $px, $Scan.Server)
     $ty = [NTFSPermissionsAnalyzer.GroupResolver]::Build($Directory, $py, $Scan.Server)
@@ -448,7 +491,7 @@ function ConvertTo-NPAPrincipalReport {
             if ($ChangesOnly -and -not ($lx -or $ly -or $r.Difference -or $r.NtfsOnly)) { continue }
             [pscustomobject][ordered]@{
                 Pfad          = $r.DisplayPath
-                Typ           = if ($r.IsDirectory) { 'Ordner' } else { 'Datei' }
+                Typ           = if ($r.IsDirectory) { (T 'Ordner') } else { (T 'Datei') }
                 Vererbung     = $r.Entry.ChangePoint
                 RechteX       = if ($r.X) { $r.X.GrantedText } else { '' }
                 NetzX         = if ($r.X) { $r.X.NetText } else { '' }
@@ -470,7 +513,7 @@ function ConvertTo-NPAPrincipalReport {
 function Get-NPALocalModeText($Result) {
     # Text fuer den Filter "Lokale Konten" (leer = aus)
     $m = if ($Result.PSObject.Properties['LocalMode']) { "$($Result.LocalMode)" } else { 'Off' }
-    switch ($m) { 'Equate' { 'Lokale Konten gleichgesetzt (RID bzw. Name)' } 'Hide' { 'Lokale Konten ausgeblendet' } default { '' } }
+    switch ($m) { 'Equate' { (T 'Lokale Konten gleichgesetzt (RID bzw. Name)') } 'Hide' { (T 'Lokale Konten ausgeblendet') } default { '' } }
 }
 
 function Export-NPAReport {
@@ -494,34 +537,34 @@ function Export-NPAReport {
     $legend = ''
     if ($PrincipalCompare) {
         $pc = $PrincipalCompare
-        $info += "Pfad: $($pc.Scan.RootDisplay) ($($pc.Scan.Entries.Count) Eintraege, $($pc.Scan.ErrorCount) Fehler)"
+        $info += "$(T 'Pfad: ')$($pc.Scan.RootDisplay) $((T '({0} Einträge, {1} Fehler)') -f $pc.Scan.Entries.Count, $pc.Scan.ErrorCount)"
         $info += "X: $($pc.PrincipalX.Name)  |  Y: $($pc.PrincipalY.Name)"
-        $legend = '<span class="loss">Rechteverlust</span><span class="diff">X/Y unterschiedlich</span>'
-        $sections.Add(@{ Title = 'X/Y-Vergleich'; Suffix = ''; Rows = @($pc | ConvertTo-NPAPrincipalReport); Class = { param($r) if ($r.VerlustX -or $r.VerlustY) { 'loss' } elseif ($r.UnterschiedXY) { 'diff' } else { '' } } })
-        $sections.Add(@{ Title = 'Gruppenpfade X'; Suffix = '-gruppen-x'; Rows = @(Get-NPAGroupTable $pc.TokenX); Class = $null })
-        $sections.Add(@{ Title = 'Gruppenpfade Y'; Suffix = '-gruppen-y'; Rows = @(Get-NPAGroupTable $pc.TokenY); Class = $null })
+        $legend = "<span class=`"loss`">$(Get-NPALossLabel)</span><span class=`"diff`">$(T 'X/Y unterschiedlich')</span>"
+        $sections.Add(@{ Title = (T 'X/Y-Vergleich'); Suffix = ''; Rows = @($pc | ConvertTo-NPAPrincipalReport); Class = { param($r) if ($r.VerlustX -or $r.VerlustY) { 'loss' } elseif ($r.UnterschiedXY) { 'diff' } else { '' } } })
+        $sections.Add(@{ Title = (T 'Gruppenpfade X'); Suffix = '-gruppen-x'; Rows = @(Get-NPAGroupTable $pc.TokenX); Class = $null })
+        $sections.Add(@{ Title = (T 'Gruppenpfade Y'); Suffix = '-gruppen-y'; Rows = @(Get-NPAGroupTable $pc.TokenY); Class = $null })
     }
     elseif ($Result) {
-        $info += "A: $($Result.A.RootDisplay) ($($Result.A.Entries.Count) Eintraege, $($Result.A.ErrorCount) Fehler)"
-        $info += "B: $($Result.B.RootDisplay) ($($Result.B.Entries.Count) Eintraege, $($Result.B.ErrorCount) Fehler)"
+        $info += "A: $($Result.A.RootDisplay) $((T '({0} Einträge, {1} Fehler)') -f $Result.A.Entries.Count, $Result.A.ErrorCount)"
+        $info += "B: $($Result.B.RootDisplay) $((T '({0} Einträge, {1} Fehler)') -f $Result.B.Entries.Count, $Result.B.ErrorCount)"
         $lm = Get-NPALocalModeText $Result
         if ($lm) { $info += "Filter: $lm" }
-        $legend = '<span class="diff">abweichend</span><span class="inh">nur geerbt abweichend</span><span class="onlya">nur in A</span><span class="onlyb">nur in B</span><span class="loss">Rechteverlust</span><span class="err">Fehler</span>'
-        $sections.Add(@{ Title = 'Vergleich'; Suffix = ''; Rows = @($Result | ConvertTo-NPAReport -IncludeIdentical -ExplicitOnly:$ExplicitOnly)
-            Class = { param($r) switch ($r.Status) { 'abweichend' { if ($r.NurGeerbt -eq 'ja') { 'inh' } else { 'diff' } } 'nur in A' { 'onlya' } 'nur in B' { 'onlyb' } 'Fehler' { 'err' } default { '' } } } })
+        $legend = "<span class=`"diff`">$(T 'abweichend')</span><span class=`"inh`">$(T 'nur geerbt abweichend')</span><span class=`"onlya`">$(T 'nur in A')</span><span class=`"onlyb`">$(T 'nur in B')</span><span class=`"loss`">$(Get-NPALossLabel)</span><span class=`"err`">$(T 'Fehler')</span>"
+        $sections.Add(@{ Title = (T 'Vergleich'); Suffix = ''; Rows = @($Result | ConvertTo-NPAReport -IncludeIdentical -ExplicitOnly:$ExplicitOnly)
+            Class = { param($r) switch ($r.Status) { (T 'abweichend') { if ($r.NurGeerbt -eq (T 'ja')) { 'inh' } else { 'diff' } } (T 'nur in A') { 'onlya' } (T 'nur in B') { 'onlyb' } (T 'Fehler') { 'err' } default { '' } } } })
         if ($Effective) {
-            $info += "Effektive Rechte fuer: $($Effective.Principal.Name)"
-            $sections.Add(@{ Title = 'Effektive Rechte'; Suffix = '-effektiv'; Rows = @($Effective | ConvertTo-NPAEffectiveReport); Class = { param($r) if ($r.VerlustA -or $r.VerlustB) { 'loss' } elseif ($r.UnterschiedAB) { 'diff' } else { '' } } })
-            $sections.Add(@{ Title = 'Gruppenpfade'; Suffix = '-gruppen'; Rows = @(Get-NPAGroupTable $Effective.TokenA); Class = $null })
+            $info += "$(T 'Effektive Rechte für: ')$($Effective.Principal.Name)"
+            $sections.Add(@{ Title = (T 'Effektive Rechte'); Suffix = '-effektiv'; Rows = @($Effective | ConvertTo-NPAEffectiveReport); Class = { param($r) if ($r.VerlustA -or $r.VerlustB) { 'loss' } elseif ($r.UnterschiedAB) { 'diff' } else { '' } } })
+            $sections.Add(@{ Title = (T 'Gruppenpfade'); Suffix = '-gruppen'; Rows = @(Get-NPAGroupTable $Effective.TokenA); Class = $null })
         }
     }
-    else { throw 'Nichts zu exportieren: -Result oder -PrincipalCompare angeben.' }
+    else { throw (T 'Nichts zu exportieren: -Result oder -PrincipalCompare angeben.') }
 
     $ext = [IO.Path]::GetExtension($Path).ToLowerInvariant()
     switch ($ext) {
         '.csv' {
             $base = $Path.Substring(0, $Path.Length - 4)
-            foreach ($s in $sections) { if ($s.Rows.Count) { $s.Rows | Export-Csv -Path "$base$($s.Suffix).csv" -Delimiter ';' -NoTypeInformation -Encoding UTF8 } }
+            foreach ($s in $sections) { if ($s.Rows.Count) { $s.Rows | Export-NPACsv -Path "$base$($s.Suffix).csv" } }
         }
         '.xlsx' {
             $sheets = [ordered]@{}
@@ -533,24 +576,24 @@ function Export-NPAReport {
             $title = 'NTFS Permissions Analyzer'
             $sb = New-Object System.Text.StringBuilder
             [void]$sb.Append(@"
-<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>$title</title><style>
+<!DOCTYPE html><html lang="$(if ([NTFSPermissionsAnalyzer.Lang]::English) { 'en' } else { 'de' })"><head><meta charset="utf-8"><title>$title</title><style>
 body{font:13px Segoe UI,Arial,sans-serif;margin:20px;color:#222}h1{font-size:20px}h2{font-size:16px;margin-top:28px}
 table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:3px 6px;text-align:left;vertical-align:top}
 th{background:#f0f0f0;position:sticky;top:0}.diff{background:#FFEFA8}.inh{background:#FFF8DC}.onlya{background:#CCE5FF}
 .onlyb{background:#F6D5F7}.loss{background:#FFC9C9}.err{color:#B00020}.legend span{display:inline-block;padding:2px 8px;margin-right:6px;border:1px solid #ccc}
 </style></head><body><h1>$title</h1>
 "@)
-            [void]$sb.Append('<p>' + (($info + "Erstellt: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" | ForEach-Object { & $enc $_ }) -join '<br>') + '</p>')
+            [void]$sb.Append('<p>' + (($info + "$(T 'Erstellt: ')$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" | ForEach-Object { & $enc $_ }) -join '<br>') + '</p>')
             [void]$sb.Append("<p class=`"legend`">$legend</p>")
             foreach ($s in $sections) {
                 [void]$sb.Append("<h2>$(& $enc $s.Title)</h2>")
-                if (-not $s.Rows.Count) { [void]$sb.Append('<p>keine Eintraege</p>'); continue }
+                if (-not $s.Rows.Count) { [void]$sb.Append("<p>$(T 'keine Einträge')</p>"); continue }
                 $props = @($s.Rows[0].PSObject.Properties.Name)
-                [void]$sb.Append('<table><thead><tr>' + (($props | ForEach-Object { "<th>$(& $enc $_)</th>" }) -join '') + '</tr></thead><tbody>')
+                [void]$sb.Append('<table><thead><tr>' + (($props | ForEach-Object { "<th>$(& $enc (T $_))</th>" }) -join '') + '</tr></thead><tbody>')
                 foreach ($r in $s.Rows) {
                     $cls = if ($s.Class) { & $s.Class $r } else { '' }
                     [void]$sb.Append("<tr class=`"$cls`">")
-                    foreach ($p in $props) { [void]$sb.Append('<td>').Append((& $enc $r.$p)).Append('</td>') }
+                    foreach ($p in $props) { [void]$sb.Append('<td>').Append((& $enc (Protect-NPACell $r.$p))).Append('</td>') }
                     [void]$sb.Append('</tr>')
                 }
                 [void]$sb.Append('</tbody></table>')
@@ -558,8 +601,8 @@ th{background:#f0f0f0;position:sticky;top:0}.diff{background:#FFEFA8}.inh{backgr
             [void]$sb.Append('</body></html>')
             [IO.File]::WriteAllText([IO.Path]::GetFullPath($Path), $sb.ToString(), (New-Object Text.UTF8Encoding($false)))
         }
-        default { throw "Unbekanntes Exportformat: $ext (erlaubt: .csv, .xlsx, .html)" }
+        default { throw "$(T 'Unbekanntes Exportformat: ')$ext$(T ' (erlaubt: .csv, .xlsx, .html)')" }
     }
 }
 
-Export-ModuleMember -Function Invoke-NPACompare, ConvertTo-NPAReport, Get-NPAAceTable, New-NPADirectory, Get-NPAShareAccess, Invoke-NPAEffective, ConvertTo-NPAEffectiveReport, Get-NPAGroupTable, Write-NPAXlsx, Update-NPAAceNames, Invoke-NPAScan, Invoke-NPAPrincipalCompare, ConvertTo-NPAPrincipalReport, Export-NPAReport, Get-NPALocalModeText
+Export-ModuleMember -Function T, Get-NPALossLabel, Set-NPALanguage, ConvertTo-NPALocalized, Export-NPACsv, Invoke-NPACompare, ConvertTo-NPAReport, Get-NPAAceTable, New-NPADirectory, Get-NPAShareAccess, Invoke-NPAEffective, ConvertTo-NPAEffectiveReport, Get-NPAGroupTable, Write-NPAXlsx, Update-NPAAceNames, Invoke-NPAScan, Invoke-NPAPrincipalCompare, ConvertTo-NPAPrincipalReport, Export-NPAReport, Get-NPALocalModeText

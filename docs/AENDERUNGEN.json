@@ -80,5 +80,83 @@
     ]
    }
   ]
+ },
+ {
+  "version": "1.2.0-beta.1",
+  "date": "2026-12-28",
+  "new": [
+   {
+    "de": [
+     "Deutsch und Englisch",
+     "folgt der Systemsprache, umstellbar im Menü Ansicht; Kommandozeile mit -Language de oder en"
+    ],
+    "en": [
+     "German and English",
+     "follows the system language, switchable in the View menu; command line with -Language de or en"
+    ]
+   },
+   {
+    "de": [
+     "Helle und dunkle Darstellung",
+     "folgt der Windows-Einstellung, umstellbar im Menü Ansicht"
+    ],
+    "en": [
+     "Light and dark appearance",
+     "follows the Windows setting, switchable in the View menu"
+    ]
+   },
+   {
+    "de": [
+     "Info-Fenster",
+     "mit Version und rechtlichen Hinweisen"
+    ],
+    "en": [
+     "Info window",
+     "with version and legal notices"
+    ]
+   }
+  ],
+  "improved": [
+   {
+    "de": [
+     "Fenster",
+     "merkt sich Größe und Lage, mit Bildlauf auf kleinen Bildschirmen und bei starker Skalierung"
+    ],
+    "en": [
+     "Window",
+     "remembers size and position, scrolls on small screens and at high scaling"
+    ]
+   },
+   {
+    "de": [
+     "Exporte",
+     "Spaltennamen folgen der Sprache; mit -Language de bleiben sie deutsch"
+    ],
+    "en": [
+     "Exports",
+     "column names follow the language; -Language de keeps them in German"
+    ]
+   },
+   {
+    "de": [
+     "Export nach CSV und HTML",
+     "Namen, die wie eine Formel beginnen, öffnet Excel als Text"
+    ],
+    "en": [
+     "Export to CSV and HTML",
+     "names that start like a formula open as text in Excel"
+    ]
+   },
+   {
+    "de": [
+     "Neues Logo",
+     "in Fenster und Taskleiste"
+    ],
+    "en": [
+     "New logo",
+     "in the window and taskbar"
+    ]
+   }
+  ]
  }
 ]

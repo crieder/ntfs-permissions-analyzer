@@ -17,17 +17,20 @@ Hersteller: **Software.Solutions.ForYou.at** ([Impressum](https://software.solut
   (BUILTIN- und maschinenlokale Konten). In der GUI als Kästchen in der Filterzeile, in der Kommandozeile
   `-LokaleKontenGleich` bzw. `-LokaleKontenAus`.
 - **Vererbungsanalyse:** zeigt, wo die Vererbung unterbrochen ist und wo explizite ACEs die Rechte in der Tiefe ändern.
-- **Gruppenauflösung:** für einen User oder eine Gruppe alle verschachtelten Gruppen mit Pfad
+- **Gruppenauflösung:** für einen Benutzer oder eine Gruppe alle verschachtelten Gruppen mit Pfad
   (z. B. `max -> GrpA -> GrpB -> Projekt-RW`), inklusive Primary Group, Zirkelbezügen, Well-known SIDs und lokalen
   Gruppen des Fileservers.
 - **Effektive Rechte** pro Ordner, getrennt für A und B, mit Markierung, wo Rechte verloren gehen, und Grund:
   Deny-ACE, Vererbungsbruch, fehlendes ACE oder Folge eines Verlusts weiter oben.
-- **Zwei User/Gruppen vergleichen (X/Y):** effektive Rechte von X und Y im selben Pfad nebeneinander,
+- **Zwei Benutzer/Gruppen vergleichen (X/Y):** effektive Rechte von X und Y im selben Pfad nebeneinander,
   Unterschiede mit Grund und Gruppenpfad.
 - **SMB-Freigaberechte** (`Get-SmbShareAccess`) zusätzlich zu NTFS, mit effektiver Schnittmenge.
 - **Verwaiste SIDs** und nicht auflösbare Identitäten werden gekennzeichnet.
 - **GUI** mit zweigeteilter Baumansicht und Farbmarkierung, Detailbereich, Suche, Filter, Fortschritt, Abbrechen.
-- **Export** nach XLSX, HTML und CSV (ohne Excel, ohne Zusatzmodule).
+- **Deutsch und Englisch, Hell und Dunkel:** voreingestellt wie das System, umstellbar im Menü „Ansicht“.
+  Die Kommandozeile kennt dafür `-Language de|en`; auch die Spaltennamen im Export folgen der Sprache.
+- **Export** nach XLSX, HTML und CSV (ohne Excel, ohne Zusatzmodule). Beginnt ein Name mit `=`, `+`, `-` oder `@`,
+  steht in CSV und HTML ein Hochkomma davor, damit Excel ihn nicht als Formel ausführt.
 - Lange Pfade über 260 Zeichen, Zugriffsfehler werden protokolliert statt abzubrechen, Caches für ACLs und SIDs.
 
 ## Voraussetzungen
@@ -38,7 +41,8 @@ Hersteller: **Software.Solutions.ForYou.at** ([Impressum](https://software.solut
   die Abfrage läuft lesend über LDAP (.NET).
 
 Keine Installation: Ordner kopieren und starten. Die zeitkritischen Teile sind C#, das beim Start mit dem
-in Windows enthaltenen .NET-Compiler übersetzt wird.
+in Windows enthaltenen .NET-Compiler übersetzt wird. Lege den Ordner deshalb dort ab, wo nur Administratoren
+schreiben dürfen, zum Beispiel unter `C:\Program Files`.
 
 ## Start
 
@@ -49,13 +53,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\NTFSPermissionsAnalyzer.ps
 Kommandozeile:
 
 ```powershell
-# Zwei Pfade vergleichen, effektive Rechte für einen User, Export nach Excel
+# Zwei Pfade vergleichen, effektive Rechte für einen Benutzer, Export nach Excel
 .\NTFSPermissionsAnalyzer-Cli.ps1 -PathA \\srv1\daten\Projekte -PathB \\srv2\daten\Projekte -MaxDepth 3 -Principal FIRMA\max -Export .\vergleich.xlsx
 
 # Zwei Fileserver vergleichen, lokale Konten gleichsetzen
 .\NTFSPermissionsAnalyzer-Cli.ps1 -PathA \\srv1\daten -PathB \\srv2\daten -LokaleKontenGleich
 
-# Zwei User/Gruppen im selben Pfad vergleichen
+# Zwei Benutzer/Gruppen im selben Pfad vergleichen
 .\NTFSPermissionsAnalyzer-Cli.ps1 -Path \\srv1\daten\Projekte -PrincipalX FIRMA\max -PrincipalY FIRMA\eva -Export .\xy.html
 ```
 
@@ -65,10 +69,11 @@ danach im zuletzt gewählten Ordner.
 
 ## Testen ohne Domäne
 
+Testskripte und Anleitungen liegen nur im Repository, nicht im Download-Paket:
 `tests\New-TestTree.ps1` legt zwei kleine Testbäume unter `%TEMP%\NTFSPermissionsAnalyzer-Test` an,
 `tests\mock-directory.json` enthält eine erfundene Test-Domäne „CORP“. Anleitungen:
-[Vergleich A/B](docs/TEST-Stufe1.md), [Gruppen und effektive Rechte](docs/TEST-Stufe2.md),
-[GUI](docs/TEST-Stufe3.md), [Vergleich X/Y](docs/TEST-Stufe4.md).
+[Vergleich A/B](https://github.com/crieder/ntfs-permissions-analyzer/blob/main/docs/TEST-Stufe1.md), [Gruppen und effektive Rechte](https://github.com/crieder/ntfs-permissions-analyzer/blob/main/docs/TEST-Stufe2.md),
+[GUI](https://github.com/crieder/ntfs-permissions-analyzer/blob/main/docs/TEST-Stufe3.md), [Vergleich X/Y](https://github.com/crieder/ntfs-permissions-analyzer/blob/main/docs/TEST-Stufe4.md).
 
 ## Aufbau
 
@@ -79,8 +84,12 @@ danach im zuletzt gewählten Ordner.
 | `src/NTFSPermissionsAnalyzer.Core.cs` | Scanner, ACL-Modell, SID-Auflösung, Vergleich, Protokoll |
 | `src/NTFSPermissionsAnalyzer.Groups.cs` | Verzeichnis (AD, lokal, Mock), Gruppenauflösung, effektive Rechte, Freigaberechte |
 | `src/NTFSPermissionsAnalyzer.Gui.cs`, `src/MainWindow.xaml` | Baummodell und Fenster |
+| `src/Ui.ps1`, `src/Theme.xaml`, `src/InfoWindow.xaml` | Menü „Ansicht“, Sprache, Darstellung, Info-Fenster |
+| `src/NTFSPermissionsAnalyzer.Lang.cs`, `src/lang-en.txt` | Übersetzung Deutsch/Englisch |
+| `src/NTFSPermissionsAnalyzer.Stats.cs` | Nutzungsstatistik der Oberfläche |
+| `src/VERSION` | Versionsnummer, einzige Quelle für Anzeige und Statistik |
 | `src/NTFSPermissionsAnalyzer.psm1` | PowerShell-Funktionen und Export |
-| `tests/` | Testbäume und Mock-Domäne |
+| `tests/` | Testbäume und Mock-Domäne (nur im Repository) |
 
 ## Grenzen
 
@@ -95,8 +104,8 @@ danach im zuletzt gewählten Ordner.
 - Junctions und symbolische Links werden aufgeführt, aber nicht verfolgt.
 - Das Werkzeug selbst ändert nichts. Einzige Ausnahme im Repository ist das Testskript `tests\New-TestTree.ps1`:
   Es legt eigene Testordner unter `%TEMP%` an und setzt nur dort Berechtigungen.
-- Das Werkzeug sendet keine Daten an uns oder an Dritte. Es spricht nur mit den Fileservern und Domänencontrollern,
-  die Du selbst angibst.
+- Für die Analyse spricht das Werkzeug mit den Fileservern und Domänencontrollern, die Du selbst angibst.
+  Weitere Angaben stehen in den [rechtlichen Hinweisen](NOTICE).
 
 ## Haftungsausschluss und Grenzen
 
@@ -121,3 +130,5 @@ Windows and NTFS are trademarks of Microsoft Corporation. This tool is not a Mic
 ## Lizenz
 
 [MIT](LICENSE) – Copyright (c) 2026 Carsten Rieder, Software.Solutions.ForYou.at
+
+Rechtliche Hinweise / legal notices: [NOTICE](NOTICE)

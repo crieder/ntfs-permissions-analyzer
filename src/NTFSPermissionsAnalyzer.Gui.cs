@@ -16,8 +16,9 @@ namespace NTFSPermissionsAnalyzer
         public string Name { get; set; }
         public string RelPath { get; set; }
         public string Side { get; set; }
-        public string Background { get; set; }
-        public string Foreground { get; set; }
+        string _background, _foreground;
+        public string Background { get { return _background; } set { _background = value; On("Background"); } }
+        public string Foreground { get { return _foreground; } set { _foreground = value; On("Foreground"); } }
         public string FontWeight { get; set; }
         public string Badge { get; set; }
         public string Icon { get; set; }
@@ -29,7 +30,7 @@ namespace NTFSPermissionsAnalyzer
         public EffectiveRow Eff;
         public PrincipalRow PRow;        // X/Y-Vergleich
 
-        public TreeNode() { Children = new ObservableCollection<TreeNode>(); Background = "Transparent"; Foreground = "Black"; FontWeight = "Normal"; Badge = ""; }
+        public TreeNode() { Children = new ObservableCollection<TreeNode>(); Background = "Transparent"; Foreground = Marks.Text; FontWeight = "Normal"; Badge = ""; }
 
         bool _expanded, _selected, _syncing;
         public bool IsExpanded
@@ -60,13 +61,39 @@ namespace NTFSPermissionsAnalyzer
     /// <summary>Kategorien fuer Farbe und Filter.</summary>
     public static class Marks
     {
-        public const string Loss = "#FFC9C9";        // Rechteverlust
-        public const string Break = "#E6D9FF";       // Vererbungsbruch
-        public const string OnlyA = "#CCE5FF";
-        public const string OnlyB = "#F6D5F7";
-        public const string Diff = "#FFEFA8";        // abweichend (eigene ACEs)
-        public const string DiffInh = "#FFF8DC";     // abweichend, nur geerbte ACEs
-        public const string Missing = "#EEEEEE";     // Gegenstueck fehlt
+        /// <summary>Dunkle Darstellung. Gilt fuer Baeume, die danach gebaut werden.</summary>
+        public static volatile bool Dark;
+        public static string Loss { get { return Dark ? "#6B2630" : "#FFC9C9"; } }       // Rechteverlust
+        public static string Break { get { return Dark ? "#4A3A78" : "#E6D9FF"; } }      // Vererbungsbruch
+        public static string OnlyA { get { return Dark ? "#1F4A73" : "#CCE5FF"; } }
+        public static string OnlyB { get { return Dark ? "#66376A" : "#F6D5F7"; } }
+        public static string Diff { get { return Dark ? "#5E4E12" : "#FFEFA8"; } }       // abweichend (eigene ACEs)
+        public static string DiffInh { get { return Dark ? "#3F3A22" : "#FFF8DC"; } }    // abweichend, nur geerbte ACEs
+        public static string Missing { get { return Dark ? "#3A3A3A" : "#EEEEEE"; } }    // Gegenstueck fehlt
+        public static string Text { get { return Dark ? "#F3F3F3" : "#1A1A1A"; } }
+        public static string Muted { get { return Dark ? "#C5C5C5" : "#5C5C5C"; } }
+        public static string Error { get { return Dark ? "#FFB3BC" : "#B00020"; } }
+
+        static string[] All { get { return new[] { Loss, Break, OnlyA, OnlyB, Diff, DiffInh, Missing, Text, Muted, Error }; } }
+
+        /// <summary>Vorhandene Knoten auf die aktuelle Darstellung umfaerben; Aufklappen, Auswahl und Bildlauf bleiben.</summary>
+        public static void Recolor(IEnumerable<TreeNode> nodes, bool wasDark)
+        {
+            bool now = Dark;
+            if (now == wasDark) return;
+            Dark = wasDark; string[] from = All;
+            Dark = now; string[] to = All;
+            Recolor(nodes, from, to);
+        }
+        static void Recolor(IEnumerable<TreeNode> nodes, string[] from, string[] to)
+        {
+            foreach (var n in nodes)
+            {
+                int i = Array.IndexOf(from, n.Background); if (i >= 0) n.Background = to[i];
+                i = Array.IndexOf(from, n.Foreground); if (i >= 0) n.Foreground = to[i];
+                Recolor(n.Children, from, to);
+            }
+        }
     }
 
     public sealed class TreeResult
@@ -95,9 +122,7 @@ namespace NTFSPermissionsAnalyzer
             foreach (var r in rows)
             {
                 EffectiveRow er; effByPath.TryGetValue(r.RelPath, out er);
-                if (!Matches(r, er, search, filter, explicitOnly)) continue;
-                string p = r.RelPath;
-                while (include.Add(p) && p.Length > 0) { int i = p.LastIndexOf('\\'); p = i < 0 ? "" : p.Substring(0, i); }
+                if (Matches(r, er, search, filter, explicitOnly)) IncludePath(include, r.RelPath);
             }
 
             // 2. Knoten in Baumreihenfolge erzeugen (rows sind Pre-Order sortiert)
@@ -143,9 +168,7 @@ namespace NTFSPermissionsAnalyzer
                     case "Fehler": ok = r.Entry.Error != null; break;
                     default: ok = true; break;
                 }
-                if (!ok) continue;
-                string p = r.RelPath;
-                while (include.Add(p) && p.Length > 0) { int i = p.LastIndexOf('\\'); p = i < 0 ? "" : p.Substring(0, i); }
+                if (ok) IncludePath(include, r.RelPath);
             }
             var nx = new Dictionary<string, TreeNode>(StringComparer.OrdinalIgnoreCase);
             var ny = new Dictionary<string, TreeNode>(StringComparer.OrdinalIgnoreCase);
@@ -168,26 +191,41 @@ namespace NTFSPermissionsAnalyzer
             var ee = side == "X" ? r.X : r.Y;
             int more = side == "X" ? r.OnlyX : r.OnlyY;
             int less = side == "X" ? r.OnlyY : r.OnlyX;
-            string name = r.RelPath.Length == 0 ? rootDisplay : r.RelPath.Substring(r.RelPath.LastIndexOf('\\') + 1);
-            var n = new TreeNode { Name = name, RelPath = r.RelPath, Side = side, PRow = r };
-            n.Icon = r.IsDirectory ? "M0,1.5 L4.5,1.5 6,3 13,3 13,11 0,11 Z" : "M1,0 L7,0 10,3 10,12 1,12 Z";
-            n.IconFill = r.IsDirectory ? "#F2C94C" : "#FFFFFF";
+            var n = NewNode(r.RelPath, r.IsDirectory, side, rootDisplay);
+            n.PRow = r;
             var badges = new List<string>();
             var tip = new List<string> { r.DisplayPath + " - " + side };
-            if (less != 0) { n.Background = Marks.Loss; badges.Add("weniger"); }
-            else if (more != 0) { n.Background = Marks.Diff; badges.Add("mehr"); }
-            if (IsBreak(r.Entry)) { n.FontWeight = "Bold"; badges.Add("Vererbung aus"); if (less == 0 && more == 0) n.Background = Marks.Break; }
-            if (r.Entry.Error != null) { n.Foreground = "#B00020"; badges.Add("Fehler"); tip.Add(r.Entry.Error); }
+            if (less != 0) { n.Background = Marks.Loss; badges.Add(Lang.T("weniger")); }
+            else if (more != 0) { n.Background = Marks.Diff; badges.Add(Lang.T("mehr")); }
+            if (IsBreak(r.Entry)) { n.FontWeight = "Bold"; badges.Add(Lang.T("Vererbung aus")); if (less == 0 && more == 0) n.Background = Marks.Break; }
+            if (r.Entry.Error != null) { n.Foreground = Marks.Error; badges.Add(Lang.T("Fehler")); tip.Add(r.Entry.Error); }
             if (ee != null)
             {
-                tip.Add("Effektiv: " + ee.GrantedText + (ee.NetGranted >= 0 ? " | Netz: " + ee.NetText : ""));
-                if (ee.Lost != 0) { badges.Add("Verlust"); n.Background = Marks.Loss; tip.Add("Rechteverlust: " + ee.LostText + " - " + ee.LossReason); }
+                tip.Add(Lang.T("Effektiv: ") + ee.GrantedText + (ee.NetGranted >= 0 ? Lang.T(" | Netz: ") + ee.NetText : ""));
+                if (ee.Lost != 0) { badges.Add(Lang.T("Verlust")); n.Background = Marks.Loss; tip.Add(Lang.T("Rechteverlust: ") + ee.LostText + " - " + ee.LossReason); }
             }
             if (r.Difference.Length > 0) tip.Add("X/Y: " + r.Difference);
             else if (r.NtfsOnly.Length > 0) tip.Add(r.NtfsOnly);
             n.Badge = string.Join(" · ", badges.ToArray());
             n.ToolTip = string.Join("\n", tip.ToArray());
             return n;
+        }
+
+        // Pfad mit allen Elternordnern aufnehmen
+        static void IncludePath(HashSet<string> include, string p)
+        {
+            while (include.Add(p) && p.Length > 0) { int i = p.LastIndexOf('\\'); p = i < 0 ? "" : p.Substring(0, i); }
+        }
+
+        // Knoten mit Name und Vektorsymbol (Path-Geometrie): Ordner gelb, Datei weiss
+        static TreeNode NewNode(string rel, bool isDirectory, string side, string rootDisplay)
+        {
+            return new TreeNode
+            {
+                Name = rel.Length == 0 ? rootDisplay : rel.Substring(rel.LastIndexOf('\\') + 1), RelPath = rel, Side = side,
+                Icon = isDirectory ? "M0,1.5 L4.5,1.5 6,3 13,3 13,11 0,11 Z" : "M1,0 L7,0 10,3 10,12 1,12 Z",
+                IconFill = isDirectory ? "#F2C94C" : "#FFFFFF"
+            };
         }
 
         static void Attach(string rel, TreeNode n, Dictionary<string, TreeNode> map, ObservableCollection<TreeNode> roots)
@@ -230,17 +268,14 @@ namespace NTFSPermissionsAnalyzer
         {
             var e = side == "A" ? r.A : r.B;
             var ee = er == null ? null : (side == "A" ? er.A : er.B);
-            string name = r.RelPath.Length == 0 ? rootDisplay : r.RelPath.Substring(r.RelPath.LastIndexOf('\\') + 1);
-            var n = new TreeNode { Name = name, RelPath = r.RelPath, Side = side, Row = r, Eff = er };
-            // Vektorsymbole (Path-Geometrie): Ordner gelb, Datei weiss
-            n.Icon = r.IsDirectory ? "M0,1.5 L4.5,1.5 6,3 13,3 13,11 0,11 Z" : "M1,0 L7,0 10,3 10,12 1,12 Z";
-            n.IconFill = r.IsDirectory ? "#F2C94C" : "#FFFFFF";
+            var n = NewNode(r.RelPath, r.IsDirectory, side, rootDisplay);
+            n.Row = r; n.Eff = er;
             var tip = new List<string>();
             tip.Add(r.DisplayPath + " - " + r.StatusText);
 
             if (e == null)
             {
-                n.Background = Marks.Missing; n.Foreground = "Gray"; n.Badge = "fehlt";
+                n.Background = Marks.Missing; n.Foreground = Marks.Muted; n.Badge = Lang.T("fehlt");
                 n.ToolTip = string.Join("\n", tip.ToArray());
                 return n;
             }
@@ -251,19 +286,19 @@ namespace NTFSPermissionsAnalyzer
                 case DiffStatus.OnlyA: n.Background = Marks.OnlyA; break;
                 case DiffStatus.OnlyB: n.Background = Marks.OnlyB; break;
                 case DiffStatus.Different: n.Background = r.OnlyInheritedDiffs ? Marks.DiffInh : Marks.Diff; break;
-                case DiffStatus.Error: n.Foreground = "#B00020"; break;
+                case DiffStatus.Error: n.Foreground = Marks.Error; break;
             }
             var badges = new List<string>();
-            if (IsBreak(e)) { badges.Add("Vererbung aus"); n.FontWeight = "Bold"; if (r.Status == DiffStatus.Identical) n.Background = Marks.Break; tip.Add("Vererbung deaktiviert"); }
-            else if (e.Acl != null && e.Acl.ExplicitCount > 0) tip.Add(e.Acl.ExplicitCount + " explizite ACEs");
-            if (e.Error != null) { badges.Add("Fehler"); n.Foreground = "#B00020"; tip.Add(e.Error); }
+            if (IsBreak(e)) { badges.Add(Lang.T("Vererbung aus")); n.FontWeight = "Bold"; if (r.Status == DiffStatus.Identical) n.Background = Marks.Break; tip.Add(Lang.T("Vererbung deaktiviert")); }
+            else if (e.Acl != null && e.Acl.ExplicitCount > 0) tip.Add(e.Acl.ExplicitCount + Lang.T(" explizite ACEs"));
+            if (e.Error != null) { badges.Add(Lang.T("Fehler")); n.Foreground = Marks.Error; tip.Add(e.Error); }
             if (ee != null && ee.Lost != 0)
             {
                 n.Background = Marks.Loss;
-                badges.Add("Verlust");
-                tip.Add("Rechteverlust: " + ee.LostText + " - " + ee.LossReason);
+                badges.Add(Lang.T("Verlust"));
+                tip.Add(Lang.T("Rechteverlust: ") + ee.LostText + " - " + ee.LossReason);
             }
-            if (ee != null) tip.Add("Effektiv: " + ee.GrantedText + (ee.NetGranted >= 0 ? " | Netz: " + ee.NetText : ""));
+            if (ee != null) tip.Add(Lang.T("Effektiv: ") + ee.GrantedText + (ee.NetGranted >= 0 ? Lang.T(" | Netz: ") + ee.NetText : ""));
             if (er != null && er.Difference.Length > 0) tip.Add("A/B: " + er.Difference);
             n.Badge = string.Join(" · ", badges.ToArray());
             n.ToolTip = string.Join("\n", tip.ToArray());

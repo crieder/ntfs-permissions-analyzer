@@ -26,7 +26,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\NTFSPermissionsAnalyzer.ps
 | Baum A und B | gleiche Struktur, Auf-/Zuklappen und Auswahl laufen synchron |
 | Farben | gelb abweichend, hellgelb nur geerbt abweichend, blau nur in A, rosa nur in B, violett/fett Vererbung aus, rot Rechteverlust, grau fehlt |
 | Knoten anklicken | Reiter „Unterschiede“, „ACEs A“, „ACEs B“ zeigen Owner, Vererbung, ACE-Tabellen |
-| User/Gruppe `max` + Test-Verzeichnis, „Rechte berechnen“ | Reiter „Gruppenpfade“ mit Pfaden und Zirkel, Reiter „Effektive Rechte“ mit Quelle und Grund |
+| Benutzer/Gruppe `max` + Test-Verzeichnis, „Rechte berechnen“ | Reiter „Gruppenpfade“ mit Pfaden und Zirkel, Reiter „Effektive Rechte“ mit Quelle und Grund |
 | `\Archiv\2024` | A rot: Verlust Delete, Grund „fehlendes ACE“ |
 | `\Projekte\Alpha\Doku` | A rot: Verlust Write, Grund „Deny-ACE … über max -> GrpA -> GrpB“ |
 | `\Projekte\Beta` (B) | rot und fett: Vererbung aus, Verlust, Grund „Vererbungsbruch“ |

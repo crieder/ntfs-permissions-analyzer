@@ -1,4 +1,4 @@
-# Testanleitung – Vergleich zweier User/Gruppen (X/Y)
+# Testanleitung – Vergleich zweier Benutzer/Gruppen (X/Y)
 
 Ein Pfad, zwei Principals X und Y: pro Ordner stehen die effektiven Rechte von X und Y nebeneinander.
 Unterschiede werden farbig markiert und wie beim A/B-Vergleich begründet (Deny-ACE, Vererbungsbruch,
@@ -19,7 +19,7 @@ Erwartet:
 
 - Gruppenpfade für X und Y, bei X der Zirkel `GrpA -> GrpB -> GrpA`
 - `\Projekte\Alpha\Doku`: X `Delete, ReadAndExecute`, Y `Modify`,
-  `X/Y: X fehlt Write: Deny-ACE: CORP\GrpB Write (explizit), wirkt ueber CORP\max -> CORP\GrpA -> CORP\GrpB`
+  `X/Y: X fehlt Write: Deny-ACE: CORP\GrpB Write (explizit), wirkt über CORP\max -> CORP\GrpA -> CORP\GrpB`
 - `\Archiv\2024`: beide verlieren `Delete` (fehlendes ACE), kein Unterschied zwischen X und Y
 - `Unterschiedlich: 1 von 17 Pfaden`, Exitcode 1
 - XLSX mit den Blättern „X/Y-Vergleich“, „Gruppenpfade X“, „Gruppenpfade Y“
@@ -32,8 +32,8 @@ Mit `-AllPaths` erscheinen auch Pfade ohne Unterschied. `-Export` nimmt `.xlsx`,
 .\NTFSPermissionsAnalyzer-Cli.ps1 -Path $env:TEMP\NTFSPermissionsAnalyzer-Test\A -PrincipalX $env:USERNAME -PrincipalY S-1-5-32-545 -MaxDepth 1
 ```
 
-Erwartet: Ihr Konto (Ersteller der Testbäume, Vollzugriff) gegen `VORDEFINIERT\Benutzer` (Lesen/Ausführen).
-Jeder Ordner ist unterschiedlich, Grund: `ACEs gewaehren hier nur ReadAndExecute`.
+Erwartet: Dein Konto (Ersteller der Testbäume, Vollzugriff) gegen `VORDEFINIERT\Benutzer` (Lesen/Ausführen).
+Jeder Ordner ist unterschiedlich, Grund: `ACEs gewähren hier nur ReadAndExecute`.
 
 ## 3. GUI
 
@@ -41,7 +41,7 @@ Jeder Ordner ist unterschiedlich, Grund: `ACEs gewaehren hier nur ReadAndExecute
 .\NTFSPermissionsAnalyzer.ps1 -Mode XY -PathA $env:TEMP\NTFSPermissionsAnalyzer-Test\A -Principal max -PrincipalY eva -MockDirectory tests\mock-directory.json
 ```
 
-Oder ohne Parameter starten und links oben „User/Gruppen X/Y vergleichen“ wählen.
+Oder ohne Parameter starten und links oben „Benutzer/Gruppen X/Y vergleichen“ wählen.
 
 | Prüfpunkt | Erwartung |
 |---|---|

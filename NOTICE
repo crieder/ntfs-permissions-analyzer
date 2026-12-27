@@ -1,0 +1,13 @@
+﻿NTFS Permissions Analyzer
+Copyright (c) 2026 Carsten Rieder, Software.Solutions.ForYou.at
+MIT-Lizenz / MIT License: LICENSE
+
+
+Hinweise
+
+Nutzungsstatistik. Beim Start der Oberfläche und danach höchstens alle drei Stunden, solange sie läuft, sendet NTFS Permissions Analyzer an software.solutions.foryou.at eine zufällige Kennung dieser Installation, die nur dafür erzeugt wird, die Programmversion und die gerundete Laufzeit; der Server vermerkt das Datum des Eingangs. Pfade, Berechtigungen, Benutzernamen oder andere Inhalte werden nicht gesendet. Verantwortlich ist Software.Solutions.ForYou.at (siehe Impressum auf software.solutions.foryou.at); wir verwenden die Angaben aufgrund unseres berechtigten Interesses (Art. 6 Abs. 1 lit. f DSGVO) nur, um zu wissen, wie viele Installationen es gibt und wie lange sie laufen. Server und Hoster sind in Österreich, die Daten bleiben in der EU; Einträge zu einer Kennung löschen wir spätestens 12 Monate nach der letzten Übermittlung. Die Nutzungsstatistik gehört zum Programm.
+
+
+Notices
+
+Usage statistics. When the user interface starts and then at most every three hours while it is running, NTFS Permissions Analyzer sends a random ID for this installation, created only for this purpose, the program version and the rounded run time to software.solutions.foryou.at; the server records the date of receipt. No paths, permissions, user names or other content are sent. The controller is Software.Solutions.ForYou.at (see legal notice at software.solutions.foryou.at); we use this data on the basis of our legitimate interest (Art. 6(1)(f) GDPR) only to know how many installations there are and how long they run. The server and hosting provider are in Austria, and the data stays in the EU; entries for an ID are deleted no later than 12 months after the last transmission. The usage statistics are part of the program.

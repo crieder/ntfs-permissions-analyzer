@@ -3,31 +3,10 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="NTFS Permissions Analyzer" Height="860" Width="1400" MinHeight="500" MinWidth="900"
-        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="12.5" Background="#FAFAFA">
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="12.5" Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}">
     <Window.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Padding" Value="12,3"/>
-            <Setter Property="Margin" Value="4,0,0,0"/>
-            <Setter Property="MinWidth" Value="80"/>
-            <Setter Property="Height" Value="26"/>
-        </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="Padding" Value="3,2"/>
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-        <Style TargetType="CheckBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-        <Style TargetType="Label">
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Padding" Value="0,0,6,0"/>
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
         <Style x:Key="Legend" TargetType="Border">
-            <Setter Property="BorderBrush" Value="#BBBBBB"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="6,1"/>
             <Setter Property="Margin" Value="0,0,4,0"/>
@@ -44,35 +23,84 @@
                             <Setter Property="BorderBrush" Value="Transparent"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                    <Setter Property="BorderBrush" Value="#0063B1"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
                     <TextBlock Text="{Binding Name}" Foreground="{Binding Foreground}" FontWeight="{Binding FontWeight}"/>
                 </Border>
-                <TextBlock Text="{Binding Badge}" Margin="6,0,0,0" Foreground="#7A4E00" FontSize="11" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding Badge}" Margin="6,0,0,0" Foreground="{DynamicResource Badge}" FontSize="11" VerticalAlignment="Center"/>
             </StackPanel>
         </HierarchicalDataTemplate>
         <Style x:Key="NodeContainer" TargetType="TreeViewItem">
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
             <Setter Property="ToolTip" Value="{Binding ToolTip}"/>
+            <!-- Eigene Vorlage: der Aufklapp-Pfeil der Standardvorlage ist im dunklen Fenster kaum zu sehen -->
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TreeViewItem">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="19"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                            <ToggleButton x:Name="Expander" Focusable="False" ClickMode="Press" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent">
+                                            <Path x:Name="arrow" Data="M0,0 L4,4 L0,8" Stroke="{DynamicResource Muted}" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="arrow" Property="Data" Value="M0,0 L4,4 L8,0"/></Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="arrow" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Border x:Name="row" Grid.Column="1" Background="Transparent" Padding="1,0"><ContentPresenter x:Name="PART_Header" ContentSource="Header"/></Border>
+                            <ItemsPresenter x:Name="host" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="False"><Setter TargetName="host" Property="Visibility" Value="Collapsed"/></Trigger>
+                            <Trigger Property="HasItems" Value="False"><Setter TargetName="Expander" Property="Visibility" Value="Hidden"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
-    <Grid Margin="10">
+    <DockPanel>
+    <Menu x:Name="menu" DockPanel.Dock="Top">
+        <MenuItem Header="_Ansicht">
+            <MenuItem x:Name="mnuLang" ToolTipService.ShowOnDisabled="True" Header="Sprache (Language)">
+                <MenuItem Header="Wie System" Tag="Auto" IsCheckable="True"/>
+                <MenuItem Header="Deutsch" Tag="de" IsCheckable="True"/>
+                <MenuItem Header="English" Tag="en" IsCheckable="True"/>
+            </MenuItem>
+            <MenuItem x:Name="mnuTheme" Header="Darstellung">
+                <MenuItem Header="Wie System" Tag="Auto" IsCheckable="True"/>
+                <MenuItem Header="Hell" Tag="Light" IsCheckable="True"/>
+                <MenuItem Header="Dunkel" Tag="Dark" IsCheckable="True"/>
+            </MenuItem>
+        </MenuItem>
+        <MenuItem x:Name="mnuInfo" Header="_Info"/>
+    </Menu>
+    <!-- Reicht die Höhe nicht (kleiner Bildschirm, starke Skalierung), wird gerollt; die Mindesthöhe setzt das Skript -->
+    <ScrollViewer x:Name="scroll" Padding="10" VerticalScrollBarVisibility="Auto" Focusable="False">
+    <Grid x:Name="page" Height="{Binding ViewportHeight, ElementName=scroll}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>   <!-- Eingaben -->
             <RowDefinition Height="Auto"/>   <!-- Filter -->
-            <RowDefinition Height="*"/>      <!-- Baeume -->
+            <RowDefinition Height="3*" MinHeight="130"/>   <!-- Baeume -->
             <RowDefinition Height="5"/>      <!-- Trenner -->
-            <RowDefinition Height="270"/>    <!-- Details -->
+            <RowDefinition Height="2*" MinHeight="110"/>   <!-- Details -->
             <RowDefinition Height="Auto"/>   <!-- Status -->
         </Grid.RowDefinitions>
 
         <!-- Eingaben -->
-        <Grid Grid.Row="0" Margin="0,0,0,6">
+        <Grid x:Name="pnlInput" Grid.Row="0" Margin="0,0,0,6">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
@@ -93,34 +121,43 @@
             <TextBox Grid.Row="0" Grid.Column="4" x:Name="txtB" ToolTip="UNC-Pfad, z. B. \\server2\share\ordner"/>
             <Button Grid.Row="0" Grid.Column="5" x:Name="btnBrowseB" Content="…" MinWidth="30"/>
 
-            <WrapPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="6" Orientation="Horizontal">
-                <ComboBox x:Name="cmbMode" Width="215" Height="26" SelectedIndex="0" Margin="0,0,12,0" ToolTip="A/B: zwei Pfade vergleichen. X/Y: zwei User/Gruppen im selben Pfad vergleichen.">
+            <WrapPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="6" Orientation="Horizontal" ItemHeight="31">
+                <ComboBox x:Name="cmbMode" Width="245" Height="26" SelectedIndex="0" Margin="0,0,12,0" ToolTip="A/B: zwei Pfade vergleichen. X/Y: zwei Benutzer/Gruppen im selben Pfad vergleichen.">
                     <ComboBoxItem Content="Pfade A/B vergleichen" Tag="AB"/>
-                    <ComboBoxItem Content="User/Gruppen X/Y vergleichen" Tag="XY"/>
+                    <ComboBoxItem Content="Benutzer/Gruppen X/Y vergleichen" Tag="XY"/>
                 </ComboBox>
                 <Label Content="Tiefe"/>
                 <TextBox x:Name="txtDepth" Width="40" Text="-1" ToolTip="-1 = unbegrenzt, 0 = nur Wurzel"/>
-                <CheckBox x:Name="chkFiles" Content="Dateien einbeziehen" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                <Label x:Name="lblPrincipal" Content="User/Gruppe" Margin="18,0,0,0"/>
-                <TextBox x:Name="txtPrincipal" Width="170" ToolTip="DOMAENE\name, name oder SID - fuer Gruppenpfade und effektive Rechte"/>
-                <Label x:Name="lblPrincipalY" Content="Y" Margin="8,0,0,0" Visibility="Collapsed"/>
-                <TextBox x:Name="txtPrincipalY" Width="170" Visibility="Collapsed" ToolTip="Zweiter User/Gruppe (Y), DOMAENE\name, name oder SID"/>
-                <Label Content="Test-Verzeichnis" Margin="12,0,0,0"/>
-                <TextBox x:Name="txtMock" Width="170" ToolTip="Optional: Mock-JSON statt AD (Tests ohne Domaene)"/>
-                <Button x:Name="btnBrowseMock" Content="…" MinWidth="30"/>
-                <Button x:Name="btnScan" Content="Scannen" Margin="18,0,0,0" FontWeight="SemiBold" IsDefault="True"/>
-                <Button x:Name="btnCancel" Content="Abbrechen" IsEnabled="False"/>
-                <Button x:Name="btnEffective" Content="Rechte berechnen" IsEnabled="False" ToolTip="Effektive Rechte fuer User/Gruppe neu berechnen, ohne neu zu scannen"/>
-                <Button x:Name="btnExport" Content="Exportieren…" IsEnabled="False"/>
+                <CheckBox x:Name="chkFiles" Content="Dateien einbeziehen" VerticalAlignment="Center" Margin="12,0,18,0"/>
+                <StackPanel Orientation="Horizontal">
+                    <Label x:Name="lblPrincipal" Content="Benutzer/Gruppe"/>
+                    <TextBox x:Name="txtPrincipal" Width="170" Margin="0,0,12,0" ToolTip="DOMÄNE\name, name oder SID - für Gruppenpfade und effektive Rechte"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Label x:Name="lblPrincipalY" Content="Y" Visibility="Collapsed"/>
+                    <TextBox x:Name="txtPrincipalY" Width="170" Margin="0,0,12,0" Visibility="Collapsed" ToolTip="Zweiter Benutzer/Gruppe (Y), DOMÄNE\name, name oder SID"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Label Content="Test-Verzeichnis"/>
+                    <TextBox x:Name="txtMock" Width="170" ToolTip="Optional: Mock-JSON statt AD (Tests ohne Domäne)"/>
+                    <Button x:Name="btnBrowseMock" Content="…" MinWidth="30" Margin="4,0,14,0"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="btnScan" Content="Scannen" Margin="0" Style="{DynamicResource Primary}" IsDefault="True"/>
+                    <Button x:Name="btnCancel" Content="Abbrechen" IsEnabled="False"/>
+                    <Button x:Name="btnEffective" Content="Rechte berechnen" IsEnabled="False" ToolTip="Effektive Rechte für Benutzer/Gruppe neu berechnen, ohne neu zu scannen"/>
+                    <Button x:Name="btnExport" Content="Exportieren…" IsEnabled="False"/>
+                </StackPanel>
             </WrapPanel>
         </Grid>
 
         <!-- Filter, Suche, Legende -->
-        <WrapPanel Grid.Row="1" Margin="0,0,0,6" Orientation="Horizontal">
+        <StackPanel x:Name="pnlFilter" Grid.Row="1" Margin="0,0,0,6">
+        <WrapPanel Orientation="Horizontal" ItemHeight="31">
             <Label Content="Suche"/>
             <TextBox x:Name="txtSearch" Width="220" ToolTip="Teil des Pfades"/>
             <Label Content="Anzeigen" Margin="12,0,0,0"/>
-            <ComboBox x:Name="cmbFilter" Width="170" SelectedIndex="0">
+            <ComboBox x:Name="cmbFilter" Width="170" SelectedIndex="0" Margin="0,0,12,0">
                 <ComboBoxItem Content="Alle" Tag="Alle"/>
                 <ComboBoxItem Content="Nur Auffällige" Tag="Auffaellig"/>
                 <ComboBoxItem Content="Abweichend" Tag="Abweichend"/>
@@ -130,21 +167,22 @@
                 <ComboBoxItem Content="Rechteverlust" Tag="Rechteverlust"/>
                 <ComboBoxItem Content="Fehler" Tag="Fehler"/>
             </ComboBox>
-            <CheckBox x:Name="chkExplicit" Content="Nur-geerbte Abweichungen ausblenden" VerticalAlignment="Center" Margin="12,0,0,0"/>
-            <CheckBox x:Name="chkLocalEq" Content="Lokale Konten gleichsetzen" VerticalAlignment="Center" Margin="12,0,0,0"
-                      ToolTip="Lokale Konten beider Server (z. B. SERVER\Administrator, SERVER\Benutzer) gelten als gleich: feste Konten ueber die RID, eigene lokale Konten ueber den Namen. BUILTIN-Gruppen sind ohnehin gleich."/>
-            <CheckBox x:Name="chkLocalHide" Content="Lokale Konten ausblenden" VerticalAlignment="Center" Margin="12,0,0,0"
+            <CheckBox x:Name="chkExplicit" Content="Nur-geerbte Abweichungen ausblenden" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <CheckBox x:Name="chkLocalEq" Content="Lokale Konten gleichsetzen" VerticalAlignment="Center" Margin="0,0,12,0"
+                      ToolTip="Lokale Konten beider Server (z. B. SERVER\Administrator, SERVER\Benutzer) gelten als gleich: feste Konten über die RID, eigene lokale Konten über den Namen. BUILTIN-Gruppen sind ohnehin gleich."/>
+            <CheckBox x:Name="chkLocalHide" Content="Lokale Konten ausblenden" VerticalAlignment="Center" Margin="0,0,12,0"
                       ToolTip="ACEs und Owner von BUILTIN- und maschinenlokalen Konten fallen ganz aus dem Vergleich."/>
-            <StackPanel x:Name="pnlLegend" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
-                <Border Style="{StaticResource Legend}" Background="#FFEFA8"><TextBlock x:Name="lgDiff" Text="abweichend"/></Border>
-                <Border x:Name="lgInh" Style="{StaticResource Legend}" Background="#FFF8DC"><TextBlock Text="nur geerbt"/></Border>
-                <Border x:Name="lgOnlyA" Style="{StaticResource Legend}" Background="#CCE5FF"><TextBlock Text="nur in A"/></Border>
-                <Border x:Name="lgOnlyB" Style="{StaticResource Legend}" Background="#F6D5F7"><TextBlock Text="nur in B"/></Border>
-                <Border Style="{StaticResource Legend}" Background="#E6D9FF"><TextBlock Text="Vererbung aus" FontWeight="Bold"/></Border>
-                <Border Style="{StaticResource Legend}" Background="#FFC9C9"><TextBlock x:Name="lgLoss" Text="Rechteverlust"/></Border>
-                <Border Style="{StaticResource Legend}" Background="#EEEEEE"><TextBlock Text="fehlt" Foreground="Gray"/></Border>
-            </StackPanel>
         </WrapPanel>
+            <StackPanel x:Name="pnlLegend" Orientation="Horizontal" Margin="0,4,0,2">
+                <Border Style="{StaticResource Legend}" Background="{DynamicResource MarkDiff}"><TextBlock x:Name="lgDiff" Text="abweichend"/></Border>
+                <Border x:Name="lgInh" Style="{StaticResource Legend}" Background="{DynamicResource MarkDiffInh}"><TextBlock Text="nur geerbt"/></Border>
+                <Border x:Name="lgOnlyA" Style="{StaticResource Legend}" Background="{DynamicResource MarkOnlyA}"><TextBlock Text="nur in A"/></Border>
+                <Border x:Name="lgOnlyB" Style="{StaticResource Legend}" Background="{DynamicResource MarkOnlyB}"><TextBlock Text="nur in B"/></Border>
+                <Border Style="{StaticResource Legend}" Background="{DynamicResource MarkBreak}"><TextBlock Text="Vererbung aus" FontWeight="Bold"/></Border>
+                <Border Style="{StaticResource Legend}" Background="{DynamicResource MarkLoss}"><TextBlock x:Name="lgLoss" Text="Rechteverlust"/></Border>
+                <Border Style="{StaticResource Legend}" Background="{DynamicResource MarkMissing}"><TextBlock Text="fehlt" Foreground="{DynamicResource Muted}"/></Border>
+            </StackPanel>
+        </StackPanel>
 
         <!-- Zweigeteilte Baumansicht -->
         <Grid Grid.Row="2">
@@ -169,29 +207,31 @@
         <!-- Detailbereich -->
         <TabControl Grid.Row="4" x:Name="tabs">
             <TabItem Header="Unterschiede">
-                <TextBox x:Name="txtDiff" Height="Auto" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" VerticalContentAlignment="Top"/>
+                <TextBox x:Name="txtDiff" Style="{DynamicResource Output}" TextWrapping="Wrap"/>
             </TabItem>
             <TabItem Header="ACEs A" x:Name="tabAcesA">
-                <DataGrid x:Name="dgA" IsReadOnly="True" AutoGenerateColumns="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"/>
+                <DataGrid x:Name="dgA"/>
             </TabItem>
             <TabItem Header="ACEs B" x:Name="tabAcesB">
-                <DataGrid x:Name="dgB" IsReadOnly="True" AutoGenerateColumns="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"/>
+                <DataGrid x:Name="dgB"/>
             </TabItem>
             <TabItem Header="Effektive Rechte">
-                <TextBox x:Name="txtEff" Height="Auto" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" VerticalContentAlignment="Top"/>
+                <TextBox x:Name="txtEff" Style="{DynamicResource Output}" TextWrapping="Wrap"/>
             </TabItem>
             <TabItem Header="Gruppenpfade">
-                <DataGrid x:Name="dgGroups" IsReadOnly="True" AutoGenerateColumns="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"/>
+                <DataGrid x:Name="dgGroups"/>
             </TabItem>
             <TabItem Header="Protokoll">
-                <TextBox x:Name="txtLog" Height="Auto" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" VerticalContentAlignment="Top"/>
+                <TextBox x:Name="txtLog" Style="{DynamicResource Output}" HorizontalScrollBarVisibility="Auto"/>
             </TabItem>
         </TabControl>
 
         <!-- Status -->
         <DockPanel Grid.Row="5" Margin="0,6,0,0">
-            <ProgressBar x:Name="progress" Width="180" Height="14" DockPanel.Dock="Left"/>
-            <TextBlock x:Name="txtStatus" Margin="10,0,0,0" VerticalAlignment="Center" Text="Bereit. Das Werkzeug liest nur und ändert keine Berechtigungen." TextTrimming="CharacterEllipsis"/>
+            <ProgressBar x:Name="progress" Width="180" Height="14" Margin="0,0,10,0" DockPanel.Dock="Left" Visibility="Collapsed"/>
+            <TextBlock x:Name="txtStatus" VerticalAlignment="Center" Text="Bereit. Das Werkzeug liest nur und ändert keine Berechtigungen." TextTrimming="CharacterEllipsis"/>
         </DockPanel>
     </Grid>
+    </ScrollViewer>
+    </DockPanel>
 </Window>

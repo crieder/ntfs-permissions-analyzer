@@ -1,0 +1,26 @@
+﻿<!-- Copyright (c) 2026 Carsten Rieder, Software.Solutions.ForYou.at – MIT License, siehe LICENSE -->
+<!-- Info-Fenster: Version, Links, rechtliche Hinweise -->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Info" Width="640" Height="600" MinWidth="480" MinHeight="380" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FontFamily="Segoe UI" FontSize="13" Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}">
+    <DockPanel Margin="16">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <Image x:Name="imgLogo" Width="64" Height="64" Margin="0,0,16,0" DockPanel.Dock="Left"/>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="NTFS Permissions Analyzer" FontSize="20" FontWeight="SemiBold"/>
+                <TextBlock x:Name="txtVersion" Margin="0,2,0,0"/>
+                <TextBlock Text="Software.Solutions.ForYou.at · MIT-Lizenz" Foreground="{DynamicResource Muted}"/>
+            </StackPanel>
+        </DockPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+            <Button x:Name="btnSite" Content="Produktseite" Height="32" Margin="0,0,8,0"/>
+            <Button x:Name="btnImprint" Content="Impressum" Height="32" Margin="0,0,8,0"/>
+            <Button x:Name="btnNotice" Content="Hinweise" Height="32" Margin="0"/>
+            <Button x:Name="btnClose" DockPanel.Dock="Right" Content="Schließen" IsCancel="True" IsDefault="True" Style="{DynamicResource Primary}" Height="32" Margin="0"/>
+        </DockPanel>
+        <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="8" Background="{DynamicResource Surface}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="txtLegal" TextWrapping="Wrap" Margin="0,0,12,0"/></ScrollViewer>
+        </Border>
+    </DockPanel>
+</Window>
